@@ -37,7 +37,7 @@
   "cmd.refreshAccount": "Actualizar el uso de una cuenta...",
   "view.accounts": "Cuentas de Claude",
   "view.container": "Cuentas de Claude",
-  "view.panel": "Cuentas",
+  "view.panel": "Cuentas de Claude",
   "walkthrough.title": "Introducción a varias cuentas de Claude Code",
   "walkthrough.description": "Agrega tus cuentas, elige qué cuenta usa cada repositorio y sigue trabajando cuando una alcance su límite de uso.",
   "walkthrough.add.title": "Agregar una cuenta",
@@ -75,7 +75,7 @@
   "cfg.statusBarUsage.both": "De la cuenta actual, las ventanas de 5 horas y semanal.",
   "cfg.statusBarUsage.all": "Las ventanas de 5 horas y semanal de todas las cuentas (la actual y hasta cuatro más).",
   "cfg.showOrganization": "Mostrar la organización de cada cuenta.",
-  "cfg.forecast": "Mostrar cuándo se agota el uso a su ritmo, o que alcanza hasta que se reinicie: las cuentas juntas en el Resumen, y cada ventana en la barra de estado.",
+  "cfg.forecast": "Mostrar cuándo se agota el uso a su ritmo, o que alcanza hasta que se reinicie: las cuentas juntas en la pestaña Cuentas, y cada ventana en la barra de estado.",
   "cfg.forecast.off": "No mostrarlo.",
   "cfg.forecast.weekly": "Solo en la ventana semanal.",
   "cfg.forecast.both": "En las ventanas de 5 horas y semanal.",
@@ -109,8 +109,5 @@
   "color.yellow": "Color de la cuenta: amarillo.",
   "color.teal": "Color de la cuenta: verde azulado.",
   "color.red": "Color de la cuenta: rojo.",
-  "view.summary": "Resumen",
-  "view.cost": "Tokens y costo",
-  "view.history": "Historial y plan",
   "cfg.modelPrices": "Corrige o agrega el precio de un modelo para el costo equivalente en API, en US$ por millón de tokens: `{\"opus-5-5\": [entrada, escritura en caché de 5 minutos, escritura en caché de 1 hora, lectura de caché, salida]}`. Los precios incluidos son los de la lista de la API de Claude del 1 de diciembre de 2026. Una suscripción no se cobra por token: esto solo sirve para dimensionar el uso."
 }

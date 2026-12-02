@@ -1,21 +1,57 @@
 // @ts-nocheck
-/* global document */
 'use strict';
-// Draws the Accounts view in the webview (see ../panel.js for its model). Self-contained: its source is put in
-// the page, so it may only use its arguments and the page's globals.
+// Draws the Accounts tab in the webview (see ../panel.js and ../summary.js for its model): which account to use
+// and why, the week of all the accounts, one compact card per account and when they run out. Self-contained:
+// its source is put in the page, so it may only use its arguments and the page's globals.
 
 function renderAccounts(m, ui) {
-  const { el, button, iconButton, bar, saved, remember } = ui;
+  const { el, button, iconButton, bar, icon, swatch, saved, remember, ICONS } = ui;
   const s = m.strings;
+  const sm = m.summary && m.summary.ready ? m.summary : null;
   const open = saved.more || {};
-  const out = document.createDocumentFragment();
+  const out = el('div', 'stack');
+  out.style.gap = '10px';
+
+  if (sm && sm.pick) {
+    const box = el('div', 'stack');
+    box.style.gap = '4px';
+    const title = el('div', 'row headline');
+    title.append(icon(ICONS.arrow), el('span', '', sm.pick.title));
+    box.append(title);
+    for (const line of sm.pick.lines) box.append(el('div', 'small', line));
+    const actions = el('div', 'actions');
+    if (sm.pick.switchId) actions.append(button(sm.pick.switchLabel, 'switch', sm.pick.switchId, { primary: true }));
+    if (sm.pick.newChatId) actions.append(button(sm.pick.newChatLabel, 'newChat', sm.pick.newChatId));
+    if (actions.childNodes.length) box.append(actions);
+    out.append(box);
+  } else if (!sm && m.cards.length > 1 && m.summary) out.append(el('div', 'note', m.summary.empty));
+
+  if (sm) {
+    const week = el('div', 'stack');
+    week.style.gap = '4px';
+    const top = el('div', 'spread small');
+    top.append(el('span', 'muted', sm.week.used), el('span', 'strong', sm.week.left));
+    const segs = el('div', 'segs');
+    segs.setAttribute('role', 'img');
+    segs.setAttribute('aria-label', sm.week.aria);
+    for (const g of sm.week.segments) {
+      const box = el('div', 'seg');
+      const fill = el('div', 'fill');
+      fill.style.width = Math.max(0, Math.min(100, g.pct)) + '%';
+      fill.style.background = g.color;
+      box.append(fill);
+      segs.append(box);
+    }
+    week.append(top, segs);
+    out.append(week);
+  }
 
   function card(c) {
-    const li = el('li', 'card' + (c.current ? ' current' : '') + (c.color ? ' c-' + c.color : ''));
+    const li = el('li', 'card' + (c.current ? ' current' : ''));
     li.setAttribute('aria-label', c.name + (c.current ? ' (' + s.current + ')' : ''));
-    // The same colour as in the Summary and the other views.
-    if (!c.color && c.accent) li.style.borderLeftColor = c.accent;
     const head = el('div', 'row');
+    // The same colour as in the week bar and the charts.
+    head.append(swatch(c.accent));
     if (c.emoji) head.append(el('span', '', c.emoji));
     head.append(el('span', 'name strong', c.name));
     if (c.current) head.append(el('span', 'badge', s.current));
@@ -65,8 +101,20 @@ function renderAccounts(m, ui) {
   for (const c of m.cards) list.append(card(c));
   out.append(list);
   if (m.cards.length < 2) out.append(el('p', 'empty', s.empty));
+
+  if (sm && sm.forecast) {
+    const f = el('div', 'stack sep small');
+    f.style.gap = '3px';
+    if (sm.forecast.gap) {
+      const g = el('div', 'row top warn-text strong');
+      g.append(icon(ICONS.warning), el('span', '', sm.forecast.gap));
+      f.append(g);
+    }
+    f.append(el('div', 'muted', sm.forecast.line));
+    out.append(f);
+  }
+
   const footer = el('div', 'actions');
-  footer.style.marginTop = '8px';
   footer.append(button(s.add, 'add', undefined, { primary: m.cards.length < 2 }));
   out.append(footer);
   return out;

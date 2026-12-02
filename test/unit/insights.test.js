@@ -407,7 +407,7 @@ test('usage history: days are saved and never shrink; how a week ended is rememb
   await env.load('state').update('usageHistory', { ...h, gaps: [], weeks: {}, open: {} });
 });
 
-// ───────── the four views ─────────
+// ───────── the view and its tabs ─────────
 
 /** A webview view as VS Code hands it over. */
 function fakeView() {
@@ -428,34 +428,36 @@ function fakeView() {
   return view;
 }
 
-test('the sidebar: four views, the last two collapsed at first; each page is locked down and its script compiles', () => {
+test('the sidebar: one view whose tabs are drawn in a locked-down page', () => {
   const views = context.extension.packageJSON.contributes.views.claudeAccounts;
   assert.deepStrictEqual(
     views.map((v) => [v.id, v.visibility || 'visible']),
-    [
-      ['claudeAccounts.summary', 'visible'],
-      ['claudeAccounts.panel', 'visible'],
-      ['claudeAccounts.cost', 'collapsed'],
-      ['claudeAccounts.history', 'collapsed'],
-    ]
+    [['claudeAccounts.panel', 'visible']]
   );
-  const { page } = env.load('ui/view');
-  for (const v of views) assert.ok(env.webviews.get(v.id), `${v.id} is registered`);
-  for (const name of ['summary', 'accounts', 'cost', 'history']) {
-    const html = page({ render: env.load(`ui/client/${name}`).render }, 'vscode-webview://x', 'es');
-    assert.match(html, /default-src 'none'; style-src vscode-webview:\/\/x 'nonce-[^']+'; script-src 'nonce-[^']+';/);
-    const markup = html.replace(/<script[\s\S]*<\/script>/, '');
-    assert.ok(!/\son[a-z]+=/i.test(markup), 'no inline event handlers');
-    assert.ok(!/innerHTML|insertAdjacentHTML|eval\(/.test(html), 'no HTML built from strings');
-    const script = html.match(/<script nonce="[^"]+">([\s\S]*)<\/script>/)[1];
-    assert.doesNotThrow(() => new vm.Script(script), name);
-  }
+  assert.ok(env.webviews.get('claudeAccounts.panel'), 'registered');
+  const html = env.load('ui/panel').html('vscode-webview://x', 'es');
+  assert.match(html, /default-src 'none'; style-src vscode-webview:\/\/x 'nonce-[^']+'; script-src 'nonce-[^']+';/);
+  const markup = html.replace(/<script[\s\S]*<\/script>/, '');
+  assert.ok(!/\son[a-z]+=/i.test(markup), 'no inline event handlers');
+  assert.ok(!/innerHTML|insertAdjacentHTML|eval\(/.test(html), 'no HTML built from strings');
+  const script = html.match(/<script nonce="[^"]+">([\s\S]*)<\/script>/)[1];
+  assert.doesNotThrow(() => new vm.Script(script));
+  for (const part of [
+    '"accounts": function renderAccounts',
+    '"cost": function renderCost',
+    '"history": function renderHistory',
+    '"chart": function renderChart',
+  ])
+    assert.ok(script.includes(part), part);
+  const m = env.load('ui/panel').viewModel(T0);
+  assert.deepStrictEqual([m.tabs.accounts, m.tabs.cost, m.tabs.history], ['Accounts', 'Spend', 'History']);
+  assert.deepStrictEqual(env.load('ui/panel').TABS, ['accounts', 'cost', 'history']);
   const { configuration } = context.extension.packageJSON.contributes;
   for (const gone of ['usageBreakdown', 'heavyConversationTokens']) assert.ok(!configuration.properties[`claudeAccounts.${gone}`], gone);
   assert.deepStrictEqual(configuration.properties['claudeAccounts.modelPrices'].default, {});
 });
 
-test('Summary: the week of both, the account to use and why, when they run out, and what the week cost', async () => {
+test('Accounts tab, on top: the week of both, the account to use and why, and when they run out', async () => {
   const quota = env.load('quota');
   saved('__default__', T0 - 5 * MIN, 40, 69, { fiveResets: T0 + 2 * HOUR, sevenResets: T0 + 96 * HOUR });
   saved('b', T0 - 5 * MIN, 98, 38, { fiveResets: T0 + HOUR, sevenResets: T0 + 128 * HOUR });
@@ -465,9 +467,10 @@ test('Summary: the week of both, the account to use and why, when they run out, 
   assert.strictEqual(m.ready, true);
   assert.deepStrictEqual([m.week.used, m.week.left], ['Week · 54% used', '46% left']);
   assert.deepStrictEqual(
-    m.rows.map((r) => r.label),
-    [`${dn()} · 31% left`, 'B · 62% left']
+    m.week.segments.map((g) => g.pct),
+    [69, 38]
   );
+  assert.strictEqual(m.week.aria, `${dn()}: 69% used, B: 38% used`);
   assert.strictEqual(m.pick.title, `Use ${dn()} now`);
   assert.match(m.pick.lines[0], /^B is at 98% of its 5 hours until /);
   assert.strictEqual(
@@ -477,11 +480,9 @@ test('Summary: the week of both, the account to use and why, when they run out, 
   assert.deepStrictEqual([m.pick.switchId, m.pick.switchLabel], ['__default__', `Switch to ${dn()}`]);
   assert.ok(m.forecast.line.startsWith(`At your pace of the last 7 days: ${dn()} runs out `), m.forecast.line);
   assert.ok(m.forecast.line.endsWith(' and B lasts until it resets.'), m.forecast.line);
-  assert.match(m.spend, /^7 days: \d+(\.\d)? M tokens · ≈ \$1\.28$/);
-  assert.match(m.plan, /^≈ \d\.\d Pro accounts a week$/);
   const view = fakeView();
-  env.webviews.get('claudeAccounts.summary').resolveWebviewView(view);
-  assert.strictEqual(view.description, `46% left · use ${dn()}`, 'shown in the header, also while collapsed');
+  env.webviews.get('claudeAccounts.panel').resolveWebviewView(view);
+  assert.strictEqual(view.description, `46% left · use ${dn()}`, 'next to the name of the view, whatever the tab');
   assert.match(view.webview.html, /<html lang="en">/);
 
   // Default used up: B is the only one, and Default is back at its reset.
@@ -494,8 +495,8 @@ test('Summary: the week of both, the account to use and why, when they run out, 
   await quota.refreshAllQuota();
 });
 
-test('Tokens and cost: today or 7 days, in words, by model and by account', () => {
-  const m = env.load('ui/cost').viewModel();
+test('Spend tab: today, 7 or 30 days, in words, by model and by account, with a small chart of each day', async () => {
+  const m = env.load('ui/cost').viewModel(T0);
   const week = m.periods.week;
   assert.match(week.sentence, /^In 7 days you used [\d.]+ million tokens: /);
   assert.ok(week.sentence.includes('in Opus 5.5 ($'), week.sentence);
@@ -513,28 +514,104 @@ test('Tokens and cost: today or 7 days, in words, by model and by account', () =
       ['no known account', '$0.00'],
     ]
   );
+  assert.match(week.unknown, /^10 tokens \(\$0\.00\) are from before the extension noted/);
   assert.match(m.prices, /^Claude API list prices of Dec 1, 2026\. It is not what you pay/);
-  const view = fakeView();
-  env.webviews.get('claudeAccounts.cost').resolveWebviewView(view);
-  assert.strictEqual(view.description, '7 days · ≈ $1.28');
-});
+  assert.deepStrictEqual([m.strings.today, m.strings.week, m.strings.month], ['Today', '7 days', '30 days']);
 
-test('History: cost per day by account, the models of 30 days, and responses whose account is not known', () => {
-  const m = env.load('ui/history').viewModel(T0);
-  assert.ok(m.days.length >= 1);
-  assert.deepStrictEqual(m.legend.map((l) => l.name).sort(), ['B', dn(), 'no known account'].sort());
+  const month = m.periods.month;
+  assert.match(month.sentence, /^In 30 days you used [\d.]+ million tokens: .+\. Total: \$1\.28\.$/);
   assert.deepStrictEqual(
-    m.models.map((r) => r.name),
+    month.models.map((r) => r.name),
     ['Opus 5.5', 'Haiku 5.5', 'Zeta 9.1']
   );
-  assert.strictEqual(m.total.usd, '$1.28');
-  assert.match(m.unknown, /^10 tokens \(\$0\.00\) are from before the extension noted/);
+
+  // The chart follows the period: up to 7 days, or 30; for today, the days before it are faded.
+  assert.strictEqual(week.chart.small, true);
+  assert.ok(week.chart.days.length >= 1 && week.chart.days.length <= 7);
+  assert.ok(month.chart.days.length >= week.chart.days.length && month.chart.days.length <= 30);
+  assert.deepStrictEqual(week.chart.legend.map((l) => l.name).sort(), ['B', dn(), 'no known account'].sort());
+  const drawn = month.chart.days.reduce((s, d) => s + d.segs.reduce((x, g) => x + g.usd, 0), 0);
+  near(drawn, env.load('usage').spendOf().month.usd, 'the chart adds up to the 30 days');
+  if (m.periods.today) {
+    const days = m.periods.today.chart.days;
+    assert.deepStrictEqual(
+      days.map((d) => d.dim),
+      days.map((_, i) => i < days.length - 1)
+    );
+  }
+  assert.strictEqual(
+    week.chart.markLabel !== '',
+    week.chart.days.some((d) => d.mark),
+    'the key names the mark only when one is drawn'
+  );
+
+  // A response from 12 days ago counts in the 30 days, not in the 7, and its day is in the long chart only.
+  write(file('p-gamma', 's7.jsonl'), response('s7', T0 - 12 * DAY, { out: 500 }));
+  await env.load('usage').refreshCurrentUsage();
+  const spend = env.load('usage').spendOf();
+  near(spend.month.usd - spend.week.usd, 0.01, '500 Opus 5.5 tokens written 12 days ago');
+  assert.strictEqual(spend.month.out - spend.week.out, 500);
+  const later = env.load('ui/cost').viewModel(T0).periods;
+  assert.strictEqual(later.month.chart.days.length, 13, 'from 12 days ago to today');
+  assert.ok(later.week.chart.days.length <= 7);
+});
+
+test('History tab: cost per day of 30 days, week by week, whether the plan fits, and how the weeks ended', async () => {
+  const m = env.load('ui/history').viewModel(T0);
+  assert.ok(m.chart.days.length >= 1 && m.chart.days.length <= 30);
+  assert.strictEqual(m.chart.small, false);
+  assert.deepStrictEqual(m.chart.legend.map((l) => l.name).sort(), ['B', dn(), 'no known account'].sort());
+  assert.ok(m.blocks.length >= 1 && m.blocks.length <= 4);
+  assert.strictEqual(m.blocksTitle, 'Pro accounts a week');
+  assert.strictEqual(m.planTitle, 'Are 2 accounts enough?');
   assert.ok(m.plan && m.plan.length >= 2, 'a plan recommendation from the weeks so far');
   assert.strictEqual(m.weeks.length, 0);
   assert.match(m.gaps, /: 0\.0$/);
+
+  // A day on which an account used up its week is marked, whether the week ended or is still going on.
+  const h = env.load('history').read();
+  const last = m.chart.days.length - 1;
+  const markedWith = async (weeks, open) => {
+    await env.load('state').update('usageHistory', { ...h, weeks, open });
+    return env.load('ui/history').viewModel(T0).chart;
+  };
+  const none = await markedWith({}, {});
+  assert.ok(
+    none.days.every((d) => !d.mark),
+    'nothing used up'
+  );
+  assert.strictEqual(none.markLabel, '');
+  for (const marked of [
+    await markedWith({ b: [{ end: T0, peak: 100, hitAt: T0 }] }, {}),
+    await markedWith({}, { b: { resetsAt: T0 + DAY, peak: 100, hitAt: T0 } }),
+  ]) {
+    assert.deepStrictEqual(
+      marked.days.map((d) => d.mark),
+      marked.days.map((_, i) => i === last)
+    );
+    assert.strictEqual(marked.markLabel, 'an account used up its week');
+  }
+  await env.load('state').update('usageHistory', h);
 });
 
-test('Accounts: compact cards; the rest of each account behind More', () => {
+test('"Show usage" opens the Spend tab once the page can take it, then the tab is the user\'s again', async () => {
+  const panel = env.webviews.get('claudeAccounts.panel');
+  const view = fakeView();
+  panel.resolveWebviewView(view);
+  const sent = () => view.posted.filter((p) => p.type === 'state').map((p) => p.model.openTab);
+  panel.showTab('cost');
+  panel.showTab('nowhere');
+  assert.deepStrictEqual(sent().filter(Boolean), [], 'not before the page is ready');
+  await panel.onMessage({ type: 'ready' });
+  panel.post();
+  assert.deepStrictEqual(sent().filter(Boolean), ['cost'], 'sent once');
+  const before = env.calls.executed.length;
+  await env.load('commands').cmdShowUsage();
+  assert.ok(env.calls.executed.slice(before).includes('claudeAccounts.panel.focus'));
+  assert.deepStrictEqual(sent().filter(Boolean), ['cost', 'cost']);
+});
+
+test('Accounts tab: compact cards; the rest of each account behind More', () => {
   const card = (id) =>
     env
       .load('ui/panel')
@@ -553,9 +630,7 @@ test('Accounts: compact cards; the rest of each account behind More', () => {
     d.details.some((x) => /^This week: .+ tokens · ≈ \$0\.22$/.test(x)),
     d.details.join(' | ')
   );
-  const view = fakeView();
-  env.webviews.get('claudeAccounts.panel').resolveWebviewView(view);
-  assert.strictEqual(view.description, 'current: B');
+  assert.strictEqual(d.accent, 'var(--vscode-charts-blue)', 'the colour of its swatch, the week bar and the charts');
 });
 
 test('status bar: one window, both, or every account; a click on another account never switches', () => {

@@ -1,17 +1,14 @@
 'use strict';
-// "Summary" view of the Claude Accounts sidebar: the accounts as one. How much of the week is left between
-// them, which account to use now and why, when they run out at the recent pace, and what the last 7 days cost.
+// The accounts as one, at the top of the Accounts tab: how much of the week is left between them, which account
+// to use now and why, and when they run out at the recent pace. Also the short line next to the view's name.
 const { t } = require('../runtime');
 const accounts = require('../accounts');
 const perChat = require('../perChat');
-const usage = require('../usage');
 const combined = require('../combined');
 const { blockedUntil, NEARLY_FULL_5H } = require('../../lib/combined');
 const f = require('./format');
-const { Section, colorOf } = require('./view');
-const { render } = require('./client/summary');
+const { colorOf } = require('./view');
 
-const VIEW_ID = 'claudeAccounts.summary';
 const HOUR = 3600e3;
 
 /** @param {string} id */
@@ -95,38 +92,16 @@ function viewModel(now = Date.now()) {
     const a = accounts.findAccount(id);
     return a ? colorOf(a) : 'var(--vscode-charts-blue)';
   };
-  const freePct = 100 - Math.round(c.pool.usedPct);
-  const spend = usage.spendOf();
   return {
     ready: true,
     week: {
       used: t('Week · {0}% used', Math.round(c.pool.usedPct)),
-      left: t('{0}% left', freePct),
+      left: t('{0}% left', 100 - Math.round(c.pool.usedPct)),
       aria: c.list.map((a) => t('{0}: {1}% used', nameOf(a.id), Math.round(a.weekly?.usedPct || 0))).join(', '),
       segments: c.list.map((a) => ({ pct: a.weekly?.usedPct || 0, color: color(a.id) })),
     },
-    rows: c.list.map((a) => ({
-      color: color(a.id),
-      label: t('{0} · {1}% left', nameOf(a.id), Math.round(Math.max(0, 100 - (a.weekly?.usedPct || 0)))),
-      resets: a.weekly?.resetsAt ? t('resets {0}', f.when(a.weekly.resetsAt)) : '',
-    })),
-    fiveHour: t(
-      '5 hours: {0}',
-      c.list
-        .filter((a) => a.fiveHour)
-        .map((a) => {
-          const w = /** @type {any} */ (a.fiveHour);
-          return w.resetsAt
-            ? t('{0} {1}% (until {2})', nameOf(a.id), Math.round(w.usedPct), f.clock(w.resetsAt))
-            : `${nameOf(a.id)} ${Math.round(w.usedPct)}%`;
-        })
-        .join(' · ')
-    ),
     pick: pickModel(c, now),
     forecast: forecastModel(c),
-    spend: spend ? t('7 days: {0} tokens · ≈ {1}', f.tokens(spend.week.tokens), f.usd(spend.week.usd)) : '',
-    plan: c.accountsPerWeek ? accountsPerWeekLine(c.accountsPerWeek) : '',
-    strings: { cost: t('Tokens and cost'), history: t('History and plan') },
   };
 }
 
@@ -136,13 +111,7 @@ function commonPlan() {
   return plans.size === 1 ? [...plans][0] : '';
 }
 
-// "≈ 1.8 Pro accounts a week": how many full weeks of one account the last 7 days used.
-/** @param {number} n */
-function accountsPerWeekLine(n) {
-  const plan = commonPlan();
-  return plan ? t('≈ {0} {1} accounts a week', f.number(n, 1), plan) : t('≈ {0} accounts a week', f.number(n, 1));
-}
-
+// "46% left · use Default", or undefined while the accounts are not known as one.
 function description() {
   const c = combined.snapshot();
   if (!c) return undefined;
@@ -153,10 +122,4 @@ function description() {
   return `${left} · ${p.id === accounts.selectedAccount().id ? t('keep {0}', nameOf(p.id)) : t('use {0}', nameOf(p.id))}`;
 }
 
-class SummaryView extends Section {
-  constructor() {
-    super({ id: VIEW_ID, render, model: () => viewModel(), description });
-  }
-}
-
-module.exports = { VIEW_ID, SummaryView, viewModel, accountsPerWeekLine };
+module.exports = { viewModel, description, commonPlan };

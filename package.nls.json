@@ -37,7 +37,7 @@
   "cmd.refreshAccount": "Refresh usage of account...",
   "view.accounts": "Claude Accounts",
   "view.container": "Claude Accounts",
-  "view.panel": "Accounts",
+  "view.panel": "Claude Accounts",
   "walkthrough.title": "Get started with multiple Claude Code accounts",
   "walkthrough.description": "Add your accounts, choose which one each repository uses, and keep working when one hits its usage limit.",
   "walkthrough.add.title": "Add an account",
@@ -75,7 +75,7 @@
   "cfg.statusBarUsage.both": "Of the current account, the 5-hour and weekly windows.",
   "cfg.statusBarUsage.all": "The 5-hour and weekly windows of every account (the current one and up to four more).",
   "cfg.showOrganization": "Show the organization of each account.",
-  "cfg.forecast": "Show when the usage runs out at its pace, or that it lasts until it resets: the accounts together in the Summary, and each window in the status bar.",
+  "cfg.forecast": "Show when the usage runs out at its pace, or that it lasts until it resets: the accounts together in the Accounts tab, and each window in the status bar.",
   "cfg.forecast.off": "Do not show it.",
   "cfg.forecast.weekly": "Only for the weekly window.",
   "cfg.forecast.both": "For the 5-hour and weekly windows.",
@@ -109,8 +109,5 @@
   "color.yellow": "Account color: yellow.",
   "color.teal": "Account color: teal.",
   "color.red": "Account color: red.",
-  "view.summary": "Summary",
-  "view.cost": "Tokens and cost",
-  "view.history": "History and plan",
   "cfg.modelPrices": "Corrects or adds the price of a model for the equivalent API cost, in US$ per million tokens: `{\"opus-5-5\": [input, 5-minute cache write, 1-hour cache write, cache read, output]}`. The prices built in are the Claude API list prices of December 1, 2026. A subscription is not billed per token: this only puts the usage in perspective."
 }

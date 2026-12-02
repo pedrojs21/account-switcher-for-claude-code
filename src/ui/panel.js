@@ -1,7 +1,9 @@
 'use strict';
-// "Accounts" view of the Claude Accounts sidebar: one compact card per account with its 5-hour and weekly
-// usage, the switch button and, behind "More", the rest of what it can do. Every action runs a registered
-// command, so the view adds no behavior of its own. The Explorer tree stays as the plain-list alternative.
+// The Claude Accounts sidebar, one view with three tabs. Accounts: the accounts as one (which to use, the week
+// of all of them, when they run out) and one compact card per account with the switch button and, behind
+// "More", the rest of what it can do. Spend: tokens and their cost at API prices. History: day by day, week by
+// week, and whether the plan fits. Every action runs a registered command, so the view adds no behavior of its
+// own. The Explorer tree stays as the plain-list alternative.
 const vscode = require('vscode');
 const { t, COLORS } = require('../runtime');
 const accounts = require('../accounts');
@@ -11,8 +13,20 @@ const identity = require('../identity');
 const env = require('../environment');
 const perChat = require('../perChat');
 const f = require('./format');
+const summary = require('./summary');
+const cost = require('./cost');
+const history = require('./history');
 const { Section, page, ACTIONS, colorOf } = require('./view');
-const { render } = require('./client/accounts');
+const { render } = require('./client/panel');
+const parts = {
+  accounts: require('./client/accounts').render,
+  cost: require('./client/cost').render,
+  history: require('./client/history').render,
+  chart: require('./client/chart').render,
+};
+
+/** The tabs, in order. */
+const TABS = ['accounts', 'cost', 'history'];
 
 /** @typedef {import('../accounts').Account} Account */
 
@@ -90,10 +104,14 @@ function cardModel(a, cur, now = Date.now()) {
   };
 }
 
-function viewModel() {
+function viewModel(now = Date.now()) {
   const cur = accounts.selectedAccount();
   const started = accounts.findAccount(env.state.panelAccountId);
   return {
+    tabs: { label: t('Views'), accounts: t('Accounts'), cost: t('Spend'), history: t('History') },
+    summary: summary.viewModel(now),
+    cost: cost.viewModel(now),
+    history: history.viewModel(now),
     banner: env.reloadPending(cur.id)
       ? {
           text: t('The Claude Code panel still uses "{0}" until the window reloads.', started ? started.name : '?'),
@@ -101,7 +119,7 @@ function viewModel() {
           action: 'reload',
         }
       : null,
-    cards: accounts.allAccounts().map((a) => cardModel(a, cur)),
+    cards: accounts.allAccounts().map((a) => cardModel(a, cur, now)),
     strings: {
       current: t('current'),
       switch: t('Switch'),
@@ -122,15 +140,54 @@ function viewModel() {
   };
 }
 
-const description = () => t('current: {0}', accounts.selectedAccount().name);
+// Next to the view's name: what is left and which account to use, else the account in use.
+const description = () => summary.description() || t('current: {0}', accounts.selectedAccount().name);
+
+/** @type {AccountsPanel | undefined} */
+let shown;
 
 class AccountsPanel extends Section {
   constructor() {
-    super({ id: VIEW_ID, render, model: viewModel, description });
+    super({ id: VIEW_ID, render, parts, model: () => viewModel(), description });
+    /** @type {string | null} a tab a command asked for, sent with the next model the page can take */
+    this.openTab = null;
+    this.ready = false;
+    this.spec.model = () => {
+      const m = viewModel();
+      if (this.openTab && this.ready) {
+        Object.assign(m, { openTab: this.openTab });
+        this.openTab = null;
+      }
+      return m;
+    };
+    shown = this;
+  }
+
+  /** @param {vscode.WebviewView} view */
+  resolveWebviewView(view) {
+    this.ready = false;
+    super.resolveWebviewView(view);
+  }
+
+  /** @param {any} m */
+  onMessage(m) {
+    if (m && m.type === 'ready') this.ready = true;
+    return super.onMessage(m);
+  }
+
+  /** @param {string} tab */
+  showTab(tab) {
+    if (!TABS.includes(tab)) return;
+    this.openTab = tab;
+    this.post();
   }
 }
 
-/** @param {string} cspSource @param {string} [lang] */
-const html = (cspSource, lang) => page({ render }, cspSource, lang);
+// Shows a tab of the view, e.g. Spend for "Show usage". The view is focused first by the caller.
+/** @param {string} tab */
+const showTab = (tab) => shown?.showTab(tab);
 
-module.exports = { VIEW_ID, AccountsPanel, viewModel, cardModel, html, ACTIONS };
+/** @param {string} cspSource @param {string} [lang] */
+const html = (cspSource, lang) => page({ render, parts }, cspSource, lang);
+
+module.exports = { VIEW_ID, TABS, AccountsPanel, viewModel, cardModel, html, showTab, ACTIONS };

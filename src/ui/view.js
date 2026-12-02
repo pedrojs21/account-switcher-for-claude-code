@@ -1,8 +1,8 @@
 'use strict';
-// A webview view of the Claude Accounts sidebar. The sidebar holds four of them (Summary, Accounts, Tokens and
-// cost, History), which VS Code lets the user collapse, resize, hide and move. Each one posts its model whenever
-// something changes, runs only the actions it knows (each a registered command), and shows a short summary in
-// its header. The page's script is built from the functions in ./client, so it can be linted like the rest.
+// The webview view of the Claude Accounts sidebar: one view with tabs (Accounts, Spend, History) drawn in the
+// page. It posts its model whenever something changes, runs only the actions it knows (each a registered
+// command), and shows a short summary in its header. The page's script is built from the functions in ./client,
+// so it can be linted like the rest.
 const vscode = require('vscode');
 const crypto = require('crypto');
 const { changed, COLORS } = require('../runtime');
@@ -21,9 +21,6 @@ const ACTIONS = {
   refresh: 'claudeAccounts.refresh',
   refreshAccount: 'claudeAccounts.refreshAccount',
   reload: 'workbench.action.reloadWindow',
-  showAccounts: 'claudeAccounts.panel.focus',
-  showCost: 'claudeAccounts.cost.focus',
-  showHistory: 'claudeAccounts.history.focus',
 };
 const NEEDS_ACCOUNT = new Set(['switch', 'login', 'terminal', 'continue', 'newChat', 'manage', 'refreshAccount']);
 
@@ -78,8 +75,8 @@ tr.total td{font-weight:600;border-bottom:0}
 .empty{color:var(--vscode-descriptionForeground);margin:6px 0}
 .big{font-size:1.25em;font-weight:600}
 .badge{font-size:.85em;padding:0 6px;border-radius:8px;background:var(--vscode-badge-background);color:var(--vscode-badge-foreground)}
-.card{border:1px solid var(--vscode-widget-border,var(--vscode-panel-border));border-left:3px solid var(--vscode-descriptionForeground);border-radius:4px;padding:6px 8px;background:var(--vscode-sideBar-background)}
-.card.current{outline:1px solid var(--vscode-focusBorder)}
+.card{border:1px solid var(--vscode-widget-border,var(--vscode-panel-border));border-radius:4px;padding:6px 8px;background:var(--vscode-editorWidget-background,var(--vscode-sideBar-background))}
+.card.current{border-color:var(--vscode-focusBorder)}
 .card .name{overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
 .card .age{overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
 .rows{display:grid;grid-template-columns:auto minmax(0,1fr) 2.8em auto;column-gap:6px;row-gap:3px;align-items:center;font-size:.88em;color:var(--vscode-descriptionForeground);margin-top:4px}
@@ -88,14 +85,26 @@ tr.total td{font-weight:600;border-bottom:0}
 .segs{display:flex;gap:3px;height:8px}
 .seg{flex:1 1 0;display:flex;background:var(--vscode-editorWidget-background,rgba(128,128,128,.2));border:1px solid var(--vscode-widget-border,transparent);border-radius:3px;overflow:hidden}
 .legend{display:grid;grid-template-columns:10px minmax(0,1fr) auto;column-gap:6px;row-gap:2px;align-items:center}
-.pick{border:1px solid var(--vscode-textBlockQuote-border,var(--vscode-widget-border,var(--vscode-panel-border)));background:var(--vscode-textBlockQuote-background,transparent);border-radius:4px;padding:6px 8px;gap:4px}
+.box{border:1px solid var(--vscode-widget-border,var(--vscode-panel-border));background:var(--vscode-editorWidget-background,transparent);border-radius:4px;padding:6px 8px;gap:4px}
+.headline{font-size:1.15em;font-weight:600}
+.headline svg{width:16px;height:16px;color:var(--vscode-textLink-foreground)}
 .chart{display:flex;flex-direction:column;gap:3px}
-.cols{display:grid;column-gap:3px;align-items:end;height:90px;border-bottom:1px solid var(--vscode-widget-border,var(--vscode-panel-border))}
-.col{display:flex;flex-direction:column-reverse;gap:1px;height:100%}
+.cols{display:grid;align-items:end;height:90px;border-top:1px dashed var(--vscode-widget-border,var(--vscode-panel-border));border-bottom:1px solid var(--vscode-widget-border,var(--vscode-panel-border))}
+.cols.small{height:56px}
+.col{display:flex;flex-direction:column-reverse;height:100%}
+.col.dim{opacity:.35}
 .col .seg{flex:none;border:0;border-radius:0}
 .col .seg:last-child{border-radius:2px 2px 0 0}
-.labels{display:grid;column-gap:3px;font-size:.78em;text-align:center;color:var(--vscode-descriptionForeground)}
+.col .mark{flex:none;align-self:center;width:0;height:0;margin-bottom:2px;border-left:4px solid transparent;border-right:4px solid transparent;border-top:5px solid var(--vscode-charts-red)}
+.labels{display:grid;font-size:.78em;color:var(--vscode-descriptionForeground)}
+.labels span{display:flex;justify-content:center;white-space:nowrap}
+.key{display:flex;flex-wrap:wrap;gap:4px 12px}
+.key .mark{display:inline-block;width:0;height:0;border-left:4px solid transparent;border-right:4px solid transparent;border-top:5px solid var(--vscode-charts-red)}
 .blocks{display:grid;grid-template-columns:minmax(0,1fr) auto;column-gap:8px;row-gap:1px}
+.tabs{display:flex;gap:16px;position:sticky;top:0;z-index:1;margin:0 -10px 10px;padding:0 10px;background:var(--vscode-sideBar-background,var(--vscode-editor-background));border-bottom:1px solid var(--vscode-widget-border,var(--vscode-panel-border))}
+.tabs button{font-size:1em;padding:6px 0 4px;margin-bottom:-1px;border:0;border-bottom:2px solid transparent;border-radius:0;background:transparent;color:var(--vscode-descriptionForeground)}
+.tabs button:hover{background:transparent;color:var(--vscode-foreground)}
+.tabs button[aria-selected="true"]{color:var(--vscode-foreground);border-bottom-color:var(--vscode-panelTitle-activeBorder,var(--vscode-focusBorder))}
 `;
 
 // Account colors as CSS: the account's own, else one of a few chart colors by position.
@@ -108,27 +117,33 @@ function colorOf(a) {
 }
 
 /**
- * The page of a view: the shared look, the view's own, and a script made of the client helpers and its
- * render function. Locked down: no network, no inline handlers, a new nonce each time.
- * @param {{ render: Function, css?: string }} spec @param {string} cspSource @param {string} [lang]
+ * The page of a view: the shared look, the view's own, and a script made of the client helpers, its render
+ * function and the parts it draws with (`ui.parts`). Locked down: no network, no inline handlers, a new nonce
+ * each time.
+ * @param {{ render: Function, parts?: Record<string, Function>, css?: string }} spec @param {string} cspSource
+ * @param {string} [lang]
  */
 function page(spec, cspSource, lang = 'en') {
   const nonce = crypto.randomBytes(16).toString('base64');
-  const colorRules = COLORS.map((c) => `.card.c-${c}{border-left-color:var(--vscode-claudeAccounts-${c})}`).join('');
+  const parts = Object.entries(spec.parts || {})
+    .map(([name, fn]) => `${JSON.stringify(name)}: ${fn.toString()}`)
+    .join(',\n');
   return `<!DOCTYPE html>
 <html lang="${String(lang).replace(/[^\w-]/g, '')}">
 <head>
 <meta charset="UTF-8">
 <meta http-equiv="Content-Security-Policy" content="default-src 'none'; style-src ${cspSource} 'nonce-${nonce}'; script-src 'nonce-${nonce}';">
 <meta name="viewport" content="width=device-width, initial-scale=1.0">
-<style nonce="${nonce}">${BASE_CSS}${colorRules}${spec.css || ''}</style>
+<style nonce="${nonce}">${BASE_CSS}${spec.css || ''}</style>
 </head>
 <body>
 <div id="banner" role="status"></div>
 <div id="root"></div>
 <script nonce="${nonce}">
 'use strict';
-(${boot.toString()})(${spec.render.toString()});
+(${boot.toString()})(${spec.render.toString()}, {
+${parts}
+});
 </script>
 </body>
 </html>`;
@@ -137,7 +152,8 @@ function page(spec, cspSource, lang = 'en') {
 /** @implements {vscode.WebviewViewProvider} */
 class Section {
   /**
-   * @param {{ id: string, render: Function, model: () => any, description?: () => string | undefined, css?: string }} spec
+   * @param {{ id: string, render: Function, parts?: Record<string, Function>, model: () => any,
+   *   description?: () => string | undefined, css?: string }} spec
    */
   constructor(spec) {
     this.spec = spec;

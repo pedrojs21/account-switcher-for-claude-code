@@ -5,8 +5,11 @@
 // helpers shared by the views, and the loop that draws a view's model. Everything is built with DOM calls,
 // never from HTML strings.
 
-/** @param {(model: any, ui: any) => Node} render */
-function boot(render) {
+/**
+ * @param {(model: any, ui: any) => Node} render
+ * @param {Record<string, (model: any, ui: any) => Node>} [parts] what `render` draws with, as `ui.parts`
+ */
+function boot(render, parts) {
   const vscode = acquireVsCodeApi();
   const root = document.getElementById('root');
   const banner = document.getElementById('banner');
@@ -92,13 +95,16 @@ function boot(render) {
     s.style.background = color;
     return s;
   };
-  const remember = (key, value) => {
+  const keep = (key, value) => {
     saved[key] = value;
     vscode.setState(saved);
+  };
+  const remember = (key, value) => {
+    keep(key, value);
     draw();
   };
 
-  const ui = { saved, el, button, icon, iconButton, bar, swatch, remember, ICONS };
+  const ui = { saved, el, button, icon, iconButton, bar, swatch, remember, ICONS, parts: parts || {} };
 
   function draw() {
     if (!model) return;
@@ -127,6 +133,11 @@ function boot(render) {
   window.addEventListener('message', (e) => {
     if (e.data && e.data.type === 'state') {
       model = e.data.model;
+      // A command asked for a tab ("Show usage" opens Spend): once, then the user's own choice again.
+      if (model && model.openTab) {
+        keep('tab', model.openTab);
+        delete model.openTab;
+      }
       draw();
     }
   });

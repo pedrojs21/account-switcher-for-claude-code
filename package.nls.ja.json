@@ -37,7 +37,7 @@
   "cmd.refreshAccount": "アカウントの使用量を更新...",
   "view.accounts": "Claude アカウント",
   "view.container": "Claude アカウント",
-  "view.panel": "アカウント",
+  "view.panel": "Claude アカウント",
   "walkthrough.title": "複数の Claude Code アカウントの使用を開始する",
   "walkthrough.description": "アカウントを追加し、各リポジトリで使用するアカウントを選択して、1 つのアカウントが使用制限に達しても作業を続けられるようにします。",
   "walkthrough.add.title": "アカウントを追加する",
@@ -75,7 +75,7 @@
   "cfg.statusBarUsage.both": "現在のアカウントの 5 時間と週間のウィンドウ。",
   "cfg.statusBarUsage.all": "すべてのアカウントの 5 時間と週間のウィンドウ (現在のアカウントと、ほかに最大 4 つ)。",
   "cfg.showOrganization": "各アカウントの組織を表示します。",
-  "cfg.forecast": "現在のペースで使用量がいつ尽きるか、またはリセットまで足りるかを表示します。概要ではアカウント全体、ステータスバーでは各ウィンドウについて表示します。",
+  "cfg.forecast": "現在のペースで使用量がいつ尽きるか、またはリセットまで足りるかを表示します。「アカウント」タブではアカウント全体、ステータスバーでは各ウィンドウについて表示します。",
   "cfg.forecast.off": "表示しません。",
   "cfg.forecast.weekly": "週間ウィンドウのみ。",
   "cfg.forecast.both": "5 時間と週間のウィンドウ。",
@@ -109,8 +109,5 @@
   "color.yellow": "アカウントの色: 黄。",
   "color.teal": "アカウントの色: ティール。",
   "color.red": "アカウントの色: 赤。",
-  "view.summary": "概要",
-  "view.cost": "トークンとコスト",
-  "view.history": "履歴とプラン",
   "cfg.modelPrices": "同等の API コストに使うモデルの価格を修正または追加します（100 万トークンあたりの米ドル）: `{\"opus-5-5\": [入力, 5 分キャッシュ書き込み, 1 時間キャッシュ書き込み, キャッシュ読み取り, 出力]}`。組み込みの価格は 2026 年 12 月 1 日時点の Claude API の定価です。サブスクリプションはトークン単位で請求されないため、これは使用量の目安にすぎません。"
 }

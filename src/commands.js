@@ -14,6 +14,7 @@ const health = require('./health');
 const env = require('./environment');
 const { selectAccount, maybeReload, autoApply } = require('./switching');
 const { accountItem, pick, pickAccount } = require('./ui/pickers');
+const { showTab } = require('./ui/panel');
 const { slugify, isSingleEmoji } = require('../lib/names');
 const { normalizeRemote } = require('../lib/rules');
 const { isLinkedTo } = require('../lib/links');
@@ -800,9 +801,10 @@ function reportUnchecked(failed) {
   );
 }
 
-// The usage of every account: the Tokens and cost view of the Claude Accounts sidebar, which reads the logs.
+// The usage of every account: the Spend tab of the Claude Accounts sidebar, which reads the logs.
 async function cmdShowUsage() {
-  await vscode.commands.executeCommand('claudeAccounts.cost.focus');
+  await vscode.commands.executeCommand('claudeAccounts.panel.focus');
+  showTab('cost');
   await usage.refreshCurrentUsage();
 }
 

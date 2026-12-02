@@ -21,9 +21,6 @@ const statusBar = require('./ui/statusBar');
 const { AccountsTree } = require('./ui/tree');
 const { pickAccount } = require('./ui/pickers');
 const { AccountsPanel, VIEW_ID } = require('./ui/panel');
-const { SummaryView, VIEW_ID: SUMMARY_ID } = require('./ui/summary');
-const { CostView, VIEW_ID: COST_ID } = require('./ui/cost');
-const { HistoryView, VIEW_ID: HISTORY_ID } = require('./ui/history');
 const history = require('./history');
 const combined = require('./combined');
 const handoff = require('./handoff');
@@ -93,8 +90,7 @@ function activate(context) {
   const tree = new AccountsTree();
   const treeView = vscode.window.createTreeView('claudeAccounts.accounts', { treeDataProvider: tree });
   const panel = new AccountsPanel();
-  const sections = [new SummaryView(), panel, new CostView(), new HistoryView()];
-  const scheduleViews = () => sections.forEach((s) => s.schedule());
+  const scheduleViews = () => panel.schedule();
 
   // Coalesces bursts of changes into one refresh of the status bar.
   /** @type {NodeJS.Timeout | undefined} */
@@ -133,11 +129,8 @@ function activate(context) {
     item,
     tree,
     treeView,
-    ...sections,
-    vscode.window.registerWebviewViewProvider(SUMMARY_ID, sections[0]),
+    panel,
     vscode.window.registerWebviewViewProvider(VIEW_ID, panel),
-    vscode.window.registerWebviewViewProvider(COST_ID, sections[2]),
-    vscode.window.registerWebviewViewProvider(HISTORY_ID, sections[3]),
     switching.switched,
     { dispose: () => commands.stopLoginWatches() },
     { dispose: () => clearInterval(minuteTimer) },

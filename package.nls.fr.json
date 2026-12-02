@@ -37,7 +37,7 @@
   "cmd.refreshAccount": "Actualiser l'utilisation d'un compte...",
   "view.accounts": "Comptes Claude",
   "view.container": "Comptes Claude",
-  "view.panel": "Comptes",
+  "view.panel": "Comptes Claude",
   "walkthrough.title": "Bien démarrer avec plusieurs comptes Claude Code",
   "walkthrough.description": "Ajoutez vos comptes, choisissez celui que chaque dépôt utilise et continuez à travailler quand l'un d'eux atteint sa limite d'utilisation.",
   "walkthrough.add.title": "Ajouter un compte",
@@ -75,7 +75,7 @@
   "cfg.statusBarUsage.both": "Du compte actuel, les fenêtres de 5 heures et hebdomadaire.",
   "cfg.statusBarUsage.all": "Les fenêtres de 5 heures et hebdomadaire de tous les comptes (l'actuel et jusqu'à quatre autres).",
   "cfg.showOrganization": "Afficher l'organisation de chaque compte.",
-  "cfg.forecast": "Afficher quand l'utilisation s'épuise à son rythme, ou qu'elle tient jusqu'à sa réinitialisation : les comptes ensemble dans le Résumé, et chaque fenêtre dans la barre d'état.",
+  "cfg.forecast": "Afficher quand l'utilisation s'épuise à son rythme, ou qu'elle tient jusqu'à sa réinitialisation : les comptes ensemble dans l'onglet Comptes, et chaque fenêtre dans la barre d'état.",
   "cfg.forecast.off": "Ne pas afficher.",
   "cfg.forecast.weekly": "Seulement pour la fenêtre hebdomadaire.",
   "cfg.forecast.both": "Pour les fenêtres de 5 heures et hebdomadaire.",
@@ -109,8 +109,5 @@
   "color.yellow": "Couleur du compte : jaune.",
   "color.teal": "Couleur du compte : bleu-vert.",
   "color.red": "Couleur du compte : rouge.",
-  "view.summary": "Résumé",
-  "view.cost": "Jetons et coût",
-  "view.history": "Historique et forfait",
   "cfg.modelPrices": "Corrige ou ajoute le prix d'un modèle pour le coût équivalent de l'API, en US$ par million de jetons : `{\"opus-5-5\": [entrée, écriture en cache 5 minutes, écriture en cache 1 heure, lecture du cache, sortie]}`. Les prix intégrés sont les tarifs publics de l'API Claude du 1er décembre 2026. Un abonnement n'est pas facturé au jeton : cela sert seulement à situer l'utilisation."
 }

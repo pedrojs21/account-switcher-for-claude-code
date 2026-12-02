@@ -37,7 +37,7 @@
   "cmd.refreshAccount": "刷新账户用量...",
   "view.accounts": "Claude 账户",
   "view.container": "Claude 账户",
-  "view.panel": "账户",
+  "view.panel": "Claude 账户",
   "walkthrough.title": "开始使用多个 Claude Code 账户",
   "walkthrough.description": "添加你的账户，选择每个存储库使用哪个账户，并在某个账户达到用量上限时继续工作。",
   "walkthrough.add.title": "添加账户",
@@ -75,7 +75,7 @@
   "cfg.statusBarUsage.both": "当前账户的 5 小时和每周窗口。",
   "cfg.statusBarUsage.all": "所有账户的 5 小时和每周窗口（当前账户以及最多四个其他账户）。",
   "cfg.showOrganization": "显示每个账户的组织。",
-  "cfg.forecast": "显示按当前速度用量何时耗尽，或可以持续到重置：概览中显示所有账户合计，状态栏中显示每个窗口。",
+  "cfg.forecast": "显示按当前速度用量何时耗尽，或可以持续到重置：“账户”标签页中显示所有账户合计，状态栏中显示每个窗口。",
   "cfg.forecast.off": "不显示。",
   "cfg.forecast.weekly": "仅每周窗口。",
   "cfg.forecast.both": "5 小时和每周窗口。",
@@ -109,8 +109,5 @@
   "color.yellow": "账户颜色：黄色。",
   "color.teal": "账户颜色：青色。",
   "color.red": "账户颜色：红色。",
-  "view.summary": "概览",
-  "view.cost": "令牌与费用",
-  "view.history": "历史与套餐",
   "cfg.modelPrices": "修正或添加某个模型的价格，用于计算等价的 API 费用（每百万令牌美元）：`{\"opus-5-5\": [输入, 5 分钟缓存写入, 1 小时缓存写入, 缓存读取, 输出]}`。内置价格为 2026 年 12 月 1 日的 Claude API 标价。订阅并不按令牌计费：这只是用来衡量用量。"
 }

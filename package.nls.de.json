@@ -37,7 +37,7 @@
   "cmd.refreshAccount": "Nutzung eines Kontos aktualisieren...",
   "view.accounts": "Claude-Konten",
   "view.container": "Claude-Konten",
-  "view.panel": "Konten",
+  "view.panel": "Claude-Konten",
   "walkthrough.title": "Erste Schritte mit mehreren Claude Code-Konten",
   "walkthrough.description": "Fügen Sie Ihre Konten hinzu, legen Sie fest, welches Konto jedes Repository verwendet, und arbeiten Sie weiter, wenn eines sein Nutzungslimit erreicht.",
   "walkthrough.add.title": "Konto hinzufügen",
@@ -75,7 +75,7 @@
   "cfg.statusBarUsage.both": "Vom aktuellen Konto das 5-Stunden- und das Wochenfenster.",
   "cfg.statusBarUsage.all": "Das 5-Stunden- und das Wochenfenster aller Konten (das aktuelle und bis zu vier weitere).",
   "cfg.showOrganization": "Die Organisation jedes Kontos anzeigen.",
-  "cfg.forecast": "Anzeigen, wann die Nutzung in ihrem Tempo aufgebraucht ist oder dass sie bis zum Zurücksetzen reicht: die Konten zusammen in der Übersicht und jedes Fenster in der Statusleiste.",
+  "cfg.forecast": "Anzeigen, wann die Nutzung in ihrem Tempo aufgebraucht ist oder dass sie bis zum Zurücksetzen reicht: die Konten zusammen im Tab Konten und jedes Fenster in der Statusleiste.",
   "cfg.forecast.off": "Nicht anzeigen.",
   "cfg.forecast.weekly": "Nur für das Wochenfenster.",
   "cfg.forecast.both": "Für das 5-Stunden- und das Wochenfenster.",
@@ -109,8 +109,5 @@
   "color.yellow": "Kontofarbe: Gelb.",
   "color.teal": "Kontofarbe: Blaugrün.",
   "color.red": "Kontofarbe: Rot.",
-  "view.summary": "Übersicht",
-  "view.cost": "Tokens und Kosten",
-  "view.history": "Verlauf und Plan",
   "cfg.modelPrices": "Korrigiert oder ergänzt den Preis eines Modells für die entsprechenden API-Kosten, in US$ pro Million Tokens: `{\"opus-5-5\": [Eingabe, Cache-Schreiben 5 Minuten, Cache-Schreiben 1 Stunde, Cache-Lesen, Ausgabe]}`. Die eingebauten Preise sind die Listenpreise der Claude API vom 1. Dezember 2026. Ein Abonnement wird nicht pro Token abgerechnet: Dies ordnet die Nutzung nur ein."
 }

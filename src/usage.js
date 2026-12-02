@@ -32,9 +32,9 @@ let debounce;
  * @typedef {Amount & { models: Record<string, Amount & { priced: boolean }>, accounts: Record<string, Amount> }} Totals
  * @typedef {[number, number, number, number, number, number, number]} DayCell
  *   input, 5-minute cache writes, 1-hour cache writes, cache reads, output, US$, responses
- * @typedef {{ at: number, from: number, today: Totals, week: Totals, cycles: Record<string, Amount>,
+ * @typedef {{ at: number, from: number, today: Totals, week: Totals, month: Totals, cycles: Record<string, Amount>,
  *   daily: Record<string, Record<string, Record<string, DayCell>>> }} Spend
- *   cycles: per account, since its current week started; daily: day → account → model
+ *   month: the 30 days of logs; cycles: per account, since its current week started; daily: day → account → model
  */
 
 const amount = () => ({ tokens: 0, usd: 0, out: 0 });
@@ -85,12 +85,13 @@ function buildSpend(all, now) {
     const w = quota.quotaOf(a.id)?.sevenDay;
     if (w && w.resetsAt) cycleStart[a.id] = w.resetsAt - WEEK;
   }
-  const out = { at: now, from: now - DAYS * DAY, today: totals(), week: totals(), cycles: {}, daily: {} };
+  const out = { at: now, from: now - DAYS * DAY, today: totals(), week: totals(), month: totals(), cycles: {}, daily: {} };
   for (const { r, owner } of all) {
     const acc = owner || ownerOf(r.session, r.ts);
     const usd = costOf(r, overrides);
     const tokens = recordTokens(r);
     for (const [t, from] of /** @type {[Totals, number][]} */ ([
+      [out.month, now - DAYS * DAY],
       [out.week, now - 7 * DAY],
       [out.today, midnight.getTime()],
     ])) {

@@ -513,28 +513,8 @@
       "claudeAccounts": [
         {
           "type": "webview",
-          "id": "claudeAccounts.summary",
-          "name": "%view.summary%",
-          "contextualTitle": "%displayName%"
-        },
-        {
-          "type": "webview",
           "id": "claudeAccounts.panel",
           "name": "%view.panel%",
-          "contextualTitle": "%displayName%"
-        },
-        {
-          "type": "webview",
-          "id": "claudeAccounts.cost",
-          "name": "%view.cost%",
-          "visibility": "collapsed",
-          "contextualTitle": "%displayName%"
-        },
-        {
-          "type": "webview",
-          "id": "claudeAccounts.history",
-          "name": "%view.history%",
-          "visibility": "collapsed",
           "contextualTitle": "%displayName%"
         }
       ],
