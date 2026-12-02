@@ -9,7 +9,6 @@ const accounts = require('./accounts');
 const quota = require('./quota');
 const usage = require('./usage');
 const handoff = require('./handoff');
-const heavy = require('./heavy');
 const { encodeProjectDir, limitInfo, TailReader } = require('../lib/usage');
 const { peakUsage } = require('../lib/statusline');
 const { isInside } = require('../lib/paths');
@@ -169,7 +168,6 @@ function restartWatcher() {
     try {
       const now = Date.now();
       const entries = await tail.readNew(uri.fsPath);
-      heavy.note(entries.filter((o) => belongsHere(o, uri.fsPath))).catch((e) => rt.log.warn(`Heavy conversation: ${e}`));
       if (cfg('onUsageLimit') === 'ignore') return;
       for (const o of entries) {
         const info = limitInfo(o);

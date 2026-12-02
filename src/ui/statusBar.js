@@ -9,7 +9,6 @@ const env = require('../environment');
 const health = require('../health');
 const f = require('./format');
 const { initials } = require('../../lib/names');
-const { formatTokens, totalTokens } = require('../../lib/usage');
 const { peakUsage } = require('../../lib/statusline');
 
 /** @type {vscode.StatusBarItem | undefined} */
@@ -110,7 +109,7 @@ function update() {
   if (d?.source === 'rule') line(f.md(t('Default by rule {0}: {1}', d.pattern, d.account.name)));
   if (d?.conflicts.length) line(f.md(t('Other folders in this window prefer other accounts: {0}', d.conflicts.join(', '))));
   const u = usage.usageOf(cur.id);
-  if (u) line(f.md(t('Tokens today ({0}): {1}', cfg('shareHistory') ? t('all accounts') : cur.name, formatTokens(totalTokens(u.today)))));
+  if (u && u.today.tokens) line(f.md(t('Today: {0} tokens · ≈ {1}', f.tokens(u.today.tokens), f.usd(u.today.usd))));
   if (pending) {
     const started = accounts.findAccount(env.state.panelAccountId);
     tip.appendMarkdown('\n---\n');

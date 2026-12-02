@@ -17,7 +17,6 @@ const { accountItem, pick, pickAccount } = require('./ui/pickers');
 const { slugify, isSingleEmoji } = require('../lib/names');
 const { normalizeRemote } = require('../lib/rules');
 const { isLinkedTo } = require('../lib/links');
-const { formatTokens, totalTokens } = require('../lib/usage');
 const { readIdentity } = require('../lib/identity');
 const { samePath, tildify } = require('../lib/paths');
 const f = require('./ui/format');
@@ -801,50 +800,10 @@ function reportUnchecked(failed) {
   );
 }
 
+// The usage of every account: the Tokens and cost view of the Claude Accounts sidebar, which reads the logs.
 async function cmdShowUsage() {
-  const shared = !!cfg('shareHistory');
-  const targets = shared ? [accounts.selectedAccount()] : accounts.allAccounts();
-  await quota.refreshAllQuota();
-  const results = await vscode.window.withProgress(
-    { location: vscode.ProgressLocation.Notification, title: t('Reading local session logs...') },
-    () => Promise.all(targets.map(async (a) => ({ a, u: await usage.computeUsage(a).catch(() => null) })))
-  );
-  const items = results.map(({ a, u }) => {
-    // With shared history the row covers every account: quota and limits are per account, listed below.
-    const q = shared ? '' : f.quotaLine(a.id);
-    const lim = shared ? '' : f.limitLine(a.id);
-    return {
-      label: shared ? t('All accounts (history is shared)') : a.name,
-      description: [
-        u ? t('today: {0} · 7 days: {1}', formatTokens(totalTokens(u.today)), formatTokens(totalTokens(u.week))) : t('no data'),
-        q,
-        lim,
-      ]
-        .filter(Boolean)
-        .join(' · '),
-      detail: u
-        ? t(
-            '7 days: input {0} · output {1} · cache write {2} · cache read {3} · {4} responses',
-            formatTokens(u.week.input),
-            formatTokens(u.week.output),
-            formatTokens(u.week.cacheWrite),
-            formatTokens(u.week.cacheRead),
-            u.week.messages
-          )
-        : undefined,
-    };
-  });
-  if (shared) {
-    for (const a of accounts.allAccounts()) {
-      const description = [f.quotaLine(a.id), f.limitLine(a.id)].filter(Boolean).join(' · ');
-      if (description) items.push({ label: a.name, description, detail: undefined });
-    }
-  }
-  await vscode.window.showQuickPick(items, {
-    placeHolder: shared
-      ? t('Usage cannot be split by account while history is shared.')
-      : t('Tokens recorded on this machine (local logs only; other devices are not included).'),
-  });
+  await vscode.commands.executeCommand('claudeAccounts.cost.focus');
+  await usage.refreshCurrentUsage();
 }
 
 // ───────── history ─────────

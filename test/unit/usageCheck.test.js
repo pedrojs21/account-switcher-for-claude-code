@@ -234,8 +234,9 @@ test('one account: only that one is checked, and its card shows it meanwhile', a
   await run;
   assert.deepStrictEqual(checks, ['b']);
   assert.strictEqual(card('b').checking, false);
-  assert.ok(card('b').notes.includes('Updated just now · paused until it resets'), card('b').notes.join(' | '));
-  assert.ok(card('a').notes.includes('Updated 10 min ago'), card('a').notes.join(' | '));
+  assert.strictEqual(card('b').age, 'Updated just now');
+  assert.ok(card('b').details.includes('Not checked on its own: paused until it resets'), card('b').details.join(' | '));
+  assert.strictEqual(card('a').age, 'Updated 10 min ago');
   await provider.onMessage({ type: 'action', action: 'refreshAccount', id: 'nobody' });
   await provider.onMessage({ type: 'action', action: 'refreshAccount' });
   assert.deepStrictEqual(checks, ['b'], 'only for a known account');
@@ -289,10 +290,8 @@ test('an account that is used up is left alone until it resets; asking for it st
   assert.deepStrictEqual(checks, [], 'nothing can change before the reset');
   assert.strictEqual(pausedUntil('a'), resets);
   assert.strictEqual(pausedUntil('b'), null);
-  assert.ok(
-    card('a').notes.some((n) => /^as of .* · paused until it resets$/.test(n)),
-    card('a').notes.join(' | ')
-  );
+  assert.match(card('a').age, /^as of /);
+  assert.ok(card('a').details.includes('Not checked on its own: paused until it resets'), card('a').details.join(' | '));
   await commands.get('claudeAccounts.refreshAccount')('a');
   assert.deepStrictEqual(checks, ['a']);
 
@@ -312,7 +311,7 @@ test('used up: the longest window counts, paid extra usage keeps it checked, and
   await quota.refreshAllQuota();
   assert.strictEqual(quota.pausedUntil('a'), weekly);
   env.settings.claudeAccounts.usageCheckMinutes = 0;
-  assert.ok(!card('a').notes.some((n) => /paused/.test(n)), 'nothing is checked on its own anyway');
+  assert.ok(!card('a').details.some((n) => /paused/.test(n)), 'nothing is checked on its own anyway');
   env.settings.claudeAccounts.usageCheckMinutes = 5;
 
   saved('a', Date.now() - 20 * MINUTE, 100, { extra: { is_enabled: true, used_credits: 100, monthly_limit: 1000, decimal_places: 2 } });

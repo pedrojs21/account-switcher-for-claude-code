@@ -14,6 +14,7 @@ const env = require('./environment');
 const cli = require('./cli');
 const statusline = require('../lib/statusline');
 const usageCheck = require('../lib/usageCheck');
+const history = require('./history');
 const { readCachedUsage, mergeQuota } = require('../lib/quota');
 const { forecast } = require('../lib/pace');
 
@@ -52,6 +53,13 @@ async function refreshQuota(a) {
   const before = JSON.stringify(snapshots.get(a.id) || null);
   snapshots.set(a.id, snap);
   addSample(a.id, snap);
+  if (snap && typeof snap.at === 'number') {
+    try {
+      history.noteWeek(a.id, snap.sevenDay, snap.at);
+    } catch (e) {
+      rt.log.warn(`Usage history: ${e}`);
+    }
+  }
   return { snap, changed: before !== JSON.stringify(snap) };
 }
 

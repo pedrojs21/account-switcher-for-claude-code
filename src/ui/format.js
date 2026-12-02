@@ -42,15 +42,13 @@ function locale() {
 /** @param {number} ms @param {Intl.DateTimeFormatOptions} opts */
 const formatDate = (ms, opts) => new Date(ms).toLocaleString(locale(), opts);
 
+// "Thu 00:57": a moment that may be days away, always with its weekday.
+/** @param {number} ms */
+const when = (ms) => `${formatDate(ms, { weekday: 'short' })} ${formatDate(ms, { hour: '2-digit', minute: '2-digit' })}`;
+
 // "14:30", or "Thu 14:30" (in the UI language's own format) when it is more than 20 hours away, before or after.
 /** @param {number} ms */
-const clock = (ms) =>
-  formatDate(
-    ms,
-    Math.abs(ms - Date.now()) > 20 * 3600e3
-      ? { weekday: 'short', hour: '2-digit', minute: '2-digit' }
-      : { hour: '2-digit', minute: '2-digit' }
-  );
+const clock = (ms) => (Math.abs(ms - Date.now()) > 20 * 3600e3 ? when(ms) : formatDate(ms, { hour: '2-digit', minute: '2-digit' }));
 
 // "5h 42% · 7d 10%" from live quota, or ''.
 /** @param {string} id */
@@ -78,6 +76,54 @@ function paceLine(p) {
   return p.runsOut && p.hitAt ? t('At this pace it runs out at {0}', clock(p.hitAt)) : t('At this pace it lasts until it resets');
 }
 
+/** @param {number} n @param {number} [digits] */
+const number = (n, digits = 0) =>
+  n.toLocaleString(locale(), { minimumFractionDigits: digits, maximumFractionDigits: digits, useGrouping: /** @type {any} */ ('always') });
+
+// "$571.25" ("US$ 571,25" in Spanish); "less than $0.01" for a cost that rounds to nothing.
+/** @param {number} n */
+function usd(n) {
+  if (n > 0 && n < 0.005) return t('less than {0}', t('${0}', number(0.01, 2)));
+  return t('${0}', number(n, 2));
+}
+
+// "1,506 M", "4.2 M", "33 k": token counts, in the UI language's number format.
+/** @param {number} n */
+function tokens(n) {
+  if (n >= 999.5e3) return `${number(n / 1e6, n >= 99.95e6 ? 0 : 1)} M`;
+  if (n >= 1e3) return `${number(Math.round(n / 1e3))} k`;
+  return number(n);
+}
+
+// "1,506 million", "33 thousand" (with `noun`: "1,506 million tokens"): token counts in a sentence.
+/** @param {number} n @param {boolean} [noun] */
+function tokenWords(n, noun = false) {
+  const millions = number(n / 1e6, n >= 99.95e6 ? 0 : 1);
+  const thousands = number(Math.round(n / 1e3));
+  if (noun) {
+    if (n >= 999.5e3) return t('{0} million tokens', millions);
+    if (n >= 1e3) return t('{0} thousand tokens', thousands);
+    return t('{0} tokens', number(n));
+  }
+  if (n >= 999.5e3) return t('{0} million', millions);
+  if (n >= 1e3) return t('{0} thousand', thousands);
+  return number(n);
+}
+
+// "a, b and c" in the UI language.
+/** @param {string[]} items */
+function list(items) {
+  try {
+    return new Intl.ListFormat(locale(), { type: 'conjunction' }).format(items);
+  } catch {
+    return items.join(', ');
+  }
+}
+
+// "Nov 25", in the UI language's own format.
+/** @param {number} ms */
+const day = (ms) => formatDate(ms, { day: 'numeric', month: 'short' });
+
 // Escapes user-provided text for a MarkdownString.
 /** @param {string} s */
 const md = (s) => String(s).replace(/[\\`*_{}[\]()#+\-.!|<>~$]/g, '\\$&');
@@ -86,7 +132,15 @@ const md = (s) => String(s).replace(/[\\`*_{}[\]()#+\-.!|<>~$]/g, '\\$&');
 const showQuota = () => cfg('showQuota') !== false;
 
 module.exports = {
+  locale,
   formatDate,
+  number,
+  usd,
+  tokens,
+  tokenWords,
+  when,
+  list,
+  day,
   themeColor,
   isEmojiIcon,
   iconText,

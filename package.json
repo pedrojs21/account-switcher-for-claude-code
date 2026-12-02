@@ -307,11 +307,6 @@
           "group": "navigation@1"
         },
         {
-          "command": "claudeAccounts.showUsage",
-          "when": "view == claudeAccounts.panel",
-          "group": "navigation@2"
-        },
-        {
           "command": "claudeAccounts.refresh",
           "when": "view == claudeAccounts.panel",
           "group": "navigation@3"
@@ -518,8 +513,28 @@
       "claudeAccounts": [
         {
           "type": "webview",
+          "id": "claudeAccounts.summary",
+          "name": "%view.summary%",
+          "contextualTitle": "%displayName%"
+        },
+        {
+          "type": "webview",
           "id": "claudeAccounts.panel",
           "name": "%view.panel%",
+          "contextualTitle": "%displayName%"
+        },
+        {
+          "type": "webview",
+          "id": "claudeAccounts.cost",
+          "name": "%view.cost%",
+          "visibility": "collapsed",
+          "contextualTitle": "%displayName%"
+        },
+        {
+          "type": "webview",
+          "id": "claudeAccounts.history",
+          "name": "%view.history%",
+          "visibility": "collapsed",
           "contextualTitle": "%displayName%"
         }
       ],
@@ -749,21 +764,20 @@
           "default": "weekly",
           "description": "%cfg.forecast%"
         },
-        "claudeAccounts.usageBreakdown": {
+        "claudeAccounts.modelPrices": {
           "order": 16,
-          "type": "string",
-          "enum": [
-            "off",
-            "project",
-            "conversation"
-          ],
-          "enumDescriptions": [
-            "%cfg.usageBreakdown.off%",
-            "%cfg.usageBreakdown.project%",
-            "%cfg.usageBreakdown.conversation%"
-          ],
-          "default": "off",
-          "description": "%cfg.usageBreakdown%"
+          "type": "object",
+          "default": {},
+          "additionalProperties": {
+            "type": "array",
+            "items": {
+              "type": "number",
+              "minimum": 0
+            },
+            "minItems": 5,
+            "maxItems": 5
+          },
+          "markdownDescription": "%cfg.modelPrices%"
         },
         "claudeAccounts.onUsageLimit": {
           "order": 20,
@@ -804,13 +818,6 @@
           "minimum": 0,
           "default": 5,
           "markdownDescription": "%cfg.usageCheckMinutes%"
-        },
-        "claudeAccounts.heavyConversationTokens": {
-          "order": 24,
-          "type": "number",
-          "minimum": 0,
-          "default": 300000,
-          "markdownDescription": "%cfg.heavyConversationTokens%"
         },
         "claudeAccounts.shareHistory": {
           "order": 30,

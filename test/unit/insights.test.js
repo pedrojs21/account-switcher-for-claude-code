@@ -1,25 +1,33 @@
 'use strict';
-// What the figures mean: when a window runs out, what used it up, and which conversations are heavy.
+// The accounts as one: what each response would cost, what the logs say each account used, which account to
+// use now, when they run out, the usage history, and the four views of the sidebar.
 const test = require('node:test');
 const assert = require('node:assert');
 const fs = require('fs');
 const path = require('path');
-const { setup, tick } = require('./helpers');
+const vm = require('vm');
+const { setup } = require('./helpers');
 const { forecast } = require('../../lib/pace');
-const { UsageIndex, usedBy, contextOf, encodeProjectDir } = require('../../lib/usage');
+const { UsageIndex, recordOf } = require('../../lib/usage');
+const { modelKey, modelName, priceOf, costOf } = require('../../lib/prices');
+const combined = require('../../lib/combined');
 const { liveSessions } = require('../../lib/sessions');
 
-const env = setup({ shareHistory: true, usageBreakdown: 'conversation', forecast: 'both' });
-const { context, home, write, messages, vscode } = env;
+const env = setup({ shareHistory: true, forecast: 'both' });
+const { context, home, write, vscode } = env;
 test.after(env.dispose);
 
 const dir = (id) => (id === '__default__' ? path.join(home, '.claude') : path.join(home, '.claude-accounts', id));
 const MIN = 60e3;
 const HOUR = 3600e3;
+const DAY = 24 * HOUR;
 const T0 = Date.now();
 const iso = (ms) => new Date(ms).toISOString();
+// The Default account's name (it says where its folder is when that is not the usual one).
+const dn = () => env.load('accounts').findAccount('__default__').name;
+const near = (actual, expected, msg) => assert.ok(Math.abs(actual - expected) < 1e-6, `${msg || ''} ${actual} ≠ ${expected}`);
 
-// ───────── forecast ─────────
+// ───────── one window's forecast ─────────
 
 test('forecast: the recent pace when there are readings, the average otherwise', () => {
   const opts = { at: T0, lengthMs: 5 * HOUR, minSpanMs: 10 * MIN, recentMs: 45 * MIN };
@@ -37,18 +45,55 @@ test('forecast: the recent pace when there are readings, the average otherwise',
     assert.strictEqual(forecast(x, opts), null);
 });
 
-// ───────── transcripts ─────────
+// ───────── prices ─────────
+
+test('prices: models by family and version, the list prices and their modifiers, own prices', () => {
+  assert.deepStrictEqual(
+    [
+      'claude-opus-5-5',
+      'claude-haiku-4-5-20251001',
+      'claude-opus-4-20250514',
+      'us.anthropic.claude-opus-4-6-v1:0',
+      'claude-sonnet-5',
+      'claude-3-5-sonnet-20241022',
+      '<synthetic>',
+    ].map(modelKey),
+    ['opus-5-5', 'haiku-4-5', 'opus-4', 'opus-4-6', 'sonnet-5', null, null]
+  );
+  assert.deepStrictEqual(
+    [modelName('claude-opus-5-5'), modelName('claude-zeta-9-1'), modelName('gpt-x')],
+    ['Opus 5.5', 'Zeta 9.1', 'gpt-x']
+  );
+  const r = (model, o = {}) => ({ model, input: 0, w5: 0, w1: 0, read: 0, out: 0, ...o });
+  near(costOf(r('claude-opus-5-5', { input: 1e6, w5: 1e6, w1: 1e6, read: 1e6, out: 1e6 })), 4 + 5 + 8 + 0.2 + 20, 'Opus 5.5 per million');
+  near(costOf(r('claude-haiku-5-5', { input: 200000, out: 1000 })), 0.1025, 'Haiku 5.5 over 100k tokens costs 5x');
+  near(
+    costOf(r('claude-opus-5-5', { input: 1e6, speed: 'fast', geo: 'us', searches: 3 })),
+    8.83,
+    'fast 2x, US-only 1.1x, $10 per 1,000 searches'
+  );
+  near(costOf(r('claude-sonnet-5-5', { input: 1e6, speed: 'fast' })), 2, 'no fast price, no multiplier');
+  near(costOf(r('claude-opus-4-5', { input: 1e6, geo: 'us' })), 5, 'before 4.6, no US-only price');
+  assert.strictEqual(costOf(r('claude-zeta-9-1', { out: 1e6 })), null, 'unknown: no price rather than a made-up one');
+  // What Claude Code itself recorded for one conversation (cost-state): $26.2761.
+  const cc = costOf(r('claude-opus-5-5', { input: 4211, out: 239758, read: 77741979, w5: 502, w1: 739143 }));
+  assert.ok(Math.abs(cc - 26.2761) < 0.001, String(cc));
+  assert.deepStrictEqual(priceOf('claude-opus-5-5', { 'opus-5-5': [1, 1, 1, 1, 1] }).rates, [1, 1, 1, 1, 1]);
+  assert.strictEqual(priceOf('claude-opus-5-5', { 'opus-5-5': [1, 1] }).rates[0], 4, 'a malformed override is ignored');
+  assert.deepStrictEqual(priceOf('claude-zeta-9-1', { 'zeta-9-1': [1, 2, 3, 4, 5] }), { name: 'Zeta 9.1', rates: [1, 2, 3, 4, 5] });
+});
+
+// ───────── what each response used ─────────
 
 const response = (
   session,
   ts,
-  { out = 0, read = 0, write1h = 0, write5m = 0, input = 0, id, cwd, side = false, model = 'claude-opus-5-5' } = {}
+  { out = 0, read = 0, write1h = 0, write5m = 0, input = 0, id, side = false, model = 'claude-opus-5-5' } = {}
 ) =>
   JSON.stringify({
     type: 'assistant',
     sessionId: session,
     timestamp: iso(ts),
-    cwd,
     isSidechain: side,
     requestId: 'r',
     message: {
@@ -63,72 +108,172 @@ const response = (
       },
     },
   }) + '\n';
-const projects = path.join(dir('__default__'), 'projects');
-const file = (project, ...rest) => path.join(projects, project, ...rest);
-const A = path.join(home, 'alpha');
-const B = path.join(home, 'beta');
 
-test('conversations: cost by kind of token, titles, latest context, subagents, duplicates', async () => {
-  write(
-    file('p-alpha', 's1.jsonl'),
-    JSON.stringify({ type: 'last-prompt', lastPrompt: 'arregla esto', sessionId: 's1' }) +
-      '\n' +
-      response('s1', T0 - 3 * HOUR, { out: 100, read: 1000, cwd: A }) +
-      response('s1', T0 - 2 * HOUR, { out: 100, read: 400000, write1h: 1000, write5m: 100, input: 10, cwd: A, id: 'dup' }) +
-      response('s1', T0 - 2 * HOUR, { out: 100, read: 400000, write1h: 1000, write5m: 100, input: 10, cwd: A, id: 'dup' }) +
-      JSON.stringify({ type: 'ai-title', aiTitle: 'Arreglo del tablero', sessionId: 's1' }) +
-      '\n'
-  );
-  write(
-    file('p-alpha', 's1', 'subagents', 'x.jsonl'),
-    response('s1', T0 - HOUR, { out: 10, read: 5, side: true, model: 'claude-haiku-5-5', cwd: A })
-  );
-  write(file('p-beta', 's2.jsonl'), response('s2', T0 - HOUR, { out: 400, read: 50000, cwd: B }));
-  const index = new UsageIndex();
-  await index.summarize(projects);
-  const list = index.conversations(projects);
-  const s1 = list.find((c) => c.session === 's1');
-  assert.deepStrictEqual([s1.title, s1.cwd, s1.context, s1.records.length], ['Arreglo del tablero', A, 401110, 3]);
-  assert.deepStrictEqual(
-    s1.records.map((r) => Math.round(r.cost * 1000) / 1000).sort((x, y) => x - y),
-    [1.256, 550, 22635],
-    'haiku, then 5x output + 0.05x read, then also 2x and 1.25x writes'
-  );
-  const all = usedBy(list, { from: T0 - 5 * HOUR, owner: () => true, top: 1 });
-  assert.strictEqual(all.rows[0].session, 's1');
-  assert.strictEqual(Math.round(all.rows[0].pct + all.others), 100);
-  const recent = usedBy(list, { from: T0 - 90 * MIN, owner: (s) => s === 's2' });
-  assert.deepStrictEqual([recent.rows.map((r) => [r.session, r.pct]), recent.others], [[['s2', 100]], 0]);
-  assert.deepStrictEqual(usedBy(list, { from: T0, owner: () => true }), { rows: [], others: 0 });
+test('records: tokens by kind, and only responses of real models in the period', () => {
+  const o = JSON.parse(response('s1', T0, { input: 1, out: 2, read: 3, write1h: 4, write5m: 5, id: 'm' }));
+  assert.deepStrictEqual(recordOf(o, T0 - HOUR), {
+    key: 'm:r',
+    ts: T0,
+    session: 's1',
+    model: 'claude-opus-5-5',
+    input: 1,
+    w5: 5,
+    w1: 4,
+    read: 3,
+    out: 2,
+    speed: null,
+    geo: null,
+    searches: 0,
+  });
+  assert.strictEqual(recordOf(o, T0 + 1), null, 'older than asked');
+  assert.strictEqual(recordOf({ ...o, type: 'user' }, 0), null);
+  assert.strictEqual(recordOf(JSON.parse(response('s1', T0, { model: '<synthetic>' })), 0), null);
+  assert.strictEqual(recordOf(null, 0), null);
 });
 
-test('contextOf: only responses of the conversation itself', () => {
-  const o = JSON.parse(response('s1', T0, { read: 10, input: 2, write1h: 3 }));
-  assert.deepStrictEqual(contextOf(o), { session: 's1', tokens: 15, ts: T0 });
-  assert.strictEqual(contextOf({ ...o, isSidechain: true }), null);
-  assert.strictEqual(contextOf({ ...o, type: 'user' }), null);
-  assert.strictEqual(contextOf(null), null);
+test('usage index: reads only what was appended, waits for a line to be whole, counts each response once', async () => {
+  const d = path.join(home, 'index');
+  const f = path.join(d, 'p', 's1.jsonl');
+  const line = (id, ts, o) => response('s1', ts, { out: 1, id, ...o });
+  write(
+    f,
+    line('m1', T0 - HOUR) + JSON.stringify({ type: 'user', message: { content: 'hi' } }) + '\nnot json\n' + line('m2', T0 - 2 * HOUR)
+  );
+  const index = new UsageIndex();
+  await index.refresh(d, T0, 30);
+  const c = index.files.get(f);
+  assert.strictEqual(c.records.length, 2);
+  const end = c.end;
+  fs.appendFileSync(f, line('m3', T0 - MIN).trimEnd());
+  await index.refresh(d, T0, 30);
+  assert.strictEqual(index.files.get(f), c, 'the same entry, grown');
+  assert.deepStrictEqual([c.records.length, c.end], [2, end], 'half a line waits for the rest');
+  fs.appendFileSync(f, '\n');
+  await index.refresh(d, T0, 30);
+  assert.strictEqual(c.records.length, 3);
+  // A resumed conversation copies its history into another file.
+  write(path.join(d, 'p', 's2.jsonl'), line('m1', T0 - HOUR) + line('m4', T0 - MIN, { model: '<synthetic>' }));
+  await index.refresh(d, T0, 30);
+  assert.deepStrictEqual(
+    index
+      .records(T0 - DAY)
+      .map((r) => r.key)
+      .sort(),
+    ['m1:r', 'm2:r', 'm3:r']
+  );
+  // A file written again (shorter) is read from the start.
+  write(f, line('m9', T0 - MIN));
+  await index.refresh(d, T0, 30);
+  assert.deepStrictEqual(
+    index.files.get(f).records.map((r) => r.key),
+    ['m9:r']
+  );
+  assert.deepStrictEqual(
+    index.records(T0 - 30 * MIN).map((r) => r.key),
+    ['m9:r']
+  );
+  fs.rmSync(d, { recursive: true });
+  await index.refresh(d, T0, 30);
+  assert.strictEqual(index.files.size, 0, 'deleted files leave the index');
+});
+
+// ───────── the accounts as one ─────────
+
+test('the accounts as one: what is left between them, and which one to use and why', () => {
+  const w = (usedPct, inHours) => ({ usedPct, resetsAt: T0 + inHours * HOUR });
+  const a = { id: 'a', weekly: w(69, 96), fiveHour: w(40, 2) };
+  const b = { id: 'b', weekly: w(38, 128), fiveHour: w(98, 1) };
+  assert.deepStrictEqual(combined.pool([a, b]), { total: 200, used: 107, free: 93, usedPct: 53.5, freePct: 46.5 });
+  assert.deepStrictEqual(
+    combined.recommend([a, b], T0),
+    { id: 'a', reason: 'resetsFirst', other: 'b', until: 0 },
+    'what A has left is lost first'
+  );
+  assert.deepStrictEqual(
+    combined.recommend(
+      [
+        { ...a, fiveHour: w(95, 2) },
+        { ...b, fiveHour: w(10, 1) },
+      ],
+      T0
+    ),
+    { id: 'b', reason: 'fiveHour', other: 'a', until: 0 },
+    'but not while its 5 hours are nearly used up'
+  );
+  assert.deepStrictEqual(combined.recommend([{ ...a, fiveHour: w(100, 2) }, b], T0), { id: 'b', reason: 'only', other: 'a', until: 0 });
+  assert.deepStrictEqual(
+    combined.recommend(
+      [
+        { ...a, weekly: w(100, 96) },
+        { ...b, limitUntil: T0 + 3 * HOUR },
+      ],
+      T0
+    ),
+    {
+      id: 'b',
+      reason: 'none',
+      other: null,
+      until: T0 + 3 * HOUR,
+    }
+  );
+  assert.strictEqual(combined.recommend([{ id: 'x', weekly: null, fiveHour: null }], T0), null);
+});
+
+test('the accounts as one: when they run out at a pace, with each week starting again at its reset', () => {
+  const a = { id: 'a', weekly: { usedPct: 70, resetsAt: T0 + 100 * HOUR }, fiveHour: null };
+  const b = { id: 'b', weekly: { usedPct: 40, resetsAt: T0 + 130 * HOUR }, fiveHour: null };
+  // A point an hour: A's 30 last 30 hours, then B's 60 another 60, and nothing is left until A starts again.
+  assert.deepStrictEqual(combined.forecastAll([a, b], { now: T0, perHour: 1 }), {
+    runsOut: { a: T0 + 30 * HOUR, b: T0 + 90 * HOUR },
+    gap: { from: T0 + 90 * HOUR, to: T0 + 100 * HOUR },
+  });
+  // Half as fast: B is still in use when its week starts again.
+  assert.deepStrictEqual(combined.forecastAll([a, b], { now: T0, perHour: 0.5 }), { runsOut: { a: T0 + 60 * HOUR, b: null }, gap: null });
+  // Fast: A runs out, B carries on until A's week starts again, and A runs out a second time. What counts is
+  // when its current week runs out.
+  const soon = { id: 'a', weekly: { usedPct: 70, resetsAt: T0 + 10 * HOUR }, fiveHour: null };
+  const fresh = { id: 'b', weekly: { usedPct: 0, resetsAt: T0 + 150 * HOUR }, fiveHour: null };
+  assert.deepStrictEqual(combined.forecastAll([soon, fresh], { now: T0, perHour: 10 }), {
+    runsOut: { a: T0 + 3 * HOUR, b: T0 + 13 * HOUR },
+    gap: { from: T0 + 23 * HOUR, to: T0 + 150 * HOUR },
+  });
+  assert.strictEqual(combined.forecastAll([a, b], { now: T0, perHour: 0 }), null);
+  assert.strictEqual(
+    combined
+      .usdPerPoint([
+        { usedPct: 69, usd: 224.42 },
+        { usedPct: 38, usd: 114.41 },
+      ])
+      .toFixed(3),
+    '3.167'
+  );
+  assert.strictEqual(combined.usdPerPoint([{ usedPct: 2, usd: 5 }]), null, 'too little of the week to tell');
+  assert.strictEqual(
+    combined.averagePace([{ id: 'a', weekly: { usedPct: 50, resetsAt: T0 + 118 * HOUR }, fiveHour: null }], T0),
+    1,
+    '50 points in the 50 hours since it started'
+  );
 });
 
 // ───────── in the window ─────────
 
 const sessionFile = (id, pid, session, startedAt) =>
-  write(path.join(dir(id), 'sessions', `${pid}.json`), JSON.stringify({ pid, sessionId: session, startedAt, cwd: A }));
-// Each reading gets its own modification time: the file is read again only when that or its size
-// changes, and on Windows that time can stay the same for about 15 ms.
+  write(path.join(dir(id), 'sessions', `${pid}.json`), JSON.stringify({ pid, sessionId: session, startedAt }));
+// Each reading gets its own modification time: the file is read again only when that or its size changes,
+// and on Windows that time can stay the same for about 15 ms.
 let stamp = Date.now() - 3600e3;
-const saved = (id, at, five, seven = 20) => {
+const saved = (id, at, five, seven = 20, { fiveResets = T0 + HOUR, sevenResets = T0 + 2 * DAY } = {}) => {
   const json = id === '__default__' ? path.join(home, '.claude.json') : path.join(dir(id), '.claude.json');
   write(
     json,
     JSON.stringify({
-      oauthAccount: { accountUuid: id, emailAddress: 'x@x.com' },
+      oauthAccount: { accountUuid: id, emailAddress: `${id}@x.com` },
       cachedUsageUtilization: {
         accountUuid: id,
         fetchedAtMs: at,
         utilization: {
-          five_hour: { utilization: five, resets_at: iso(T0 + HOUR) },
-          seven_day: { utilization: seven, resets_at: iso(T0 + 2 * 24 * HOUR) },
+          five_hour: { utilization: five, resets_at: iso(fiveResets) },
+          seven_day: { utilization: seven, resets_at: iso(sevenResets) },
         },
       },
     })
@@ -136,26 +281,28 @@ const saved = (id, at, five, seven = 20) => {
   stamp += 1000;
   fs.utimesSync(json, stamp / 1000, stamp / 1000);
 };
-const card = (id) =>
-  env
-    .load('ui/panel')
-    .viewModel()
-    .cards.find((c) => c.id === id);
+const projects = path.join(dir('__default__'), 'projects');
+const file = (project, ...rest) => path.join(projects, project, ...rest);
 
-test('setup: two accounts that share their history', async () => {
+test('setup: two accounts that share their history, B selected', async () => {
   fs.mkdirSync(path.join(dir('b'), 'sessions'), { recursive: true });
   saved('__default__', T0 - 60 * MIN, 60);
   saved('b', T0 - 2 * MIN, 40, 90);
   await context.globalState.update('schemaVersion', 3);
   await context.globalState.update('accounts', [{ id: 'b', dir: dir('b'), mode: 'shared' }]);
   await context.globalState.update('accountMeta', { b: { name: 'B', icon: '2️⃣' } });
+  await context.workspaceState.update('selectedAccount', 'b');
   env.respond = () => undefined;
   const ext = require('../../src/extension');
   ext.activate(context);
   await ext._internals.startupDone();
+  const accounts = env.load('accounts');
+  for (const id of ['__default__', 'b'])
+    await accounts.setIdentity(id, { email: `${id}@x.com`, organization: null, plan: 'Pro', loggedIn: true });
+  assert.strictEqual(accounts.selectedAccount().id, 'b');
 });
 
-test('pace: readings are remembered, for this window only, and shown with the bars', async () => {
+test('pace: readings are remembered, for this window only', async () => {
   const quota = env.load('quota');
   const b = env.load('accounts').findAccount('b');
   await env.load('state').update('usageSamples', {
@@ -173,14 +320,11 @@ test('pace: readings are remembered, for this window only, and shown with the ba
   assert.ok(p.fiveHour.runsOut, '60% in half an hour');
   assert.ok(Math.abs(p.fiveHour.hitAt - (T0 + 14.5 * MIN)) < MIN, new Date(p.fiveHour.hitAt).toISOString());
   assert.ok(p.sevenDay.runsOut, '90% with two days to go');
-  const c = card('b');
-  assert.match(c.windows[0].pace, /^At this pace it runs out at /);
-  assert.strictEqual(c.windows[0].runsOut, true);
   assert.strictEqual(quota.paceOf('b', T0 + HOUR / 2).fiveHour, null, 'not from an old reading');
   assert.deepStrictEqual(quota.paceOf('nobody'), { fiveHour: null, sevenDay: null });
 });
 
-test('what used it: by the account that ran the conversation, not the one that started it', async () => {
+test('usage per account and model: by the account that ran each response, at API prices', async () => {
   const usage = env.load('usage');
   // s1 ran as Default and went on as B an hour and a half ago; s2 always ran as B. Nothing is known of s9.
   sessionFile('__default__', process.pid, 's1', T0 - 4 * HOUR);
@@ -197,97 +341,221 @@ test('what used it: by the account that ran the conversation, not the one that s
     ['__default__', T0 - 4 * HOUR],
     ['b', T0 - 90 * MIN],
   ]);
-  write(file('p-beta', 's9.jsonl'), response('s9', T0 - HOUR, { out: 1e6, cwd: B }));
-  await usage.refreshCurrentUsage();
-  const own = usage.usedByOf('__default__');
-  assert.deepStrictEqual(
-    own.fiveHour.rows.map((r) => r.session),
-    ['s1']
+  write(
+    file('p-alpha', 's1.jsonl'),
+    response('s1', T0 - 3 * HOUR, { out: 1000, read: 1e6 }) + response('s1', T0 - HOUR, { out: 1000, read: 1e6 })
   );
-  const other = usage.usedByOf('b');
+  write(
+    file('p-alpha', 's1', 'subagents', 'x.jsonl'),
+    response('s1', T0 - HOUR + MIN, { out: 100, side: true, model: 'claude-haiku-5-5' })
+  );
+  write(file('p-beta', 's2.jsonl'), response('s2', T0 - 2 * HOUR, { out: 2000, write1h: 1e5 }));
+  write(file('p-beta', 's9.jsonl'), response('s9', T0 - 4 * HOUR, { out: 10, model: 'claude-zeta-9-1' }));
+  await usage.refreshCurrentUsage();
+  const week = usage.spendOf().week;
+  // Each Opus 5.5 response of s1: 1,000 out at $20 + 1M cache reads at $0.20 = $0.22. s2: $0.04 + $0.80.
+  near(week.accounts.__default__.usd, 0.22, 'Default');
+  near(week.accounts.b.usd, 0.22 + 0.00005 + 0.84, 'B, with the subagent');
+  near(week.accounts['?'].usd, 0, 'unknown account, unknown model');
+  near(week.usd, 1.28005);
+  assert.strictEqual(week.out, 4110);
   assert.deepStrictEqual(
-    other.fiveHour.rows.map((r) => [r.session, Math.round(r.pct)]),
+    ['claude-opus-5-5', 'claude-haiku-5-5', 'claude-zeta-9-1'].map((m) => week.models[m].priced),
+    [true, true, false]
+  );
+  assert.ok(usage.spendOf().today.tokens <= week.tokens);
+  near(usage.usageOf('b').cycle.usd, 1.06005, 'since its week started');
+  assert.strictEqual(usage.usageOf('nobody').cycle, null);
+});
+
+test('usage history: days are saved and never shrink; how a week ended is remembered; stretches with no account', async () => {
+  const history = env.load('history');
+  const days = history.read().days;
+  const key = env.load('usage').dayKey(T0 - 2 * HOUR);
+  assert.ok(days[key].b['claude-opus-5-5'][6] >= 1, 'B used Opus 5.5 that day');
+  const before = JSON.stringify(days[key]);
+  history.saveDays({ [key]: { b: { 'claude-opus-5-5': [0, 0, 0, 0, 1, 0.01, 1] } } });
+  assert.strictEqual(JSON.stringify(history.read().days[key]), before, 'the logs of its first hours may be gone: what was saved stays');
+
+  history.noteWeek('x', { usedPct: 80, resetsAt: T0 + HOUR }, T0);
+  history.noteWeek('x', { usedPct: 100, resetsAt: T0 + HOUR + 1000 }, T0 + MIN);
+  history.noteWeek('x', { usedPct: 5, resetsAt: T0 + HOUR + 7 * DAY }, T0 + 2 * HOUR);
+  assert.deepStrictEqual(
+    history.read().weeks.x,
+    [{ end: T0 + HOUR + 1000, peak: 100, hitAt: T0 + MIN }],
+    'with the latest reset time read'
+  );
+  history.noteWeek('x', { usedPct: 9, resetsAt: T0 + HOUR + 9 * DAY }, T0 + 3 * HOUR);
+  assert.strictEqual(history.read().weeks.x.length, 1, 'a reset time that moves while the week goes on is not a new week');
+  assert.deepStrictEqual(history.read().open.x, { resetsAt: T0 + HOUR + 9 * DAY, peak: 9, hitAt: null });
+
+  history.noteGap(true, T0);
+  history.noteGap(true, T0 + MIN);
+  history.noteGap(false, T0 + 2 * MIN);
+  history.noteGap(true, T0 + HOUR);
+  assert.strictEqual(history.read().gaps.length, 2);
+  near(history.gapHours(T0 - DAY, T0 + 2 * HOUR), 1 / 60, 'one minute');
+  const h = history.read();
+  await env.load('state').update('usageHistory', {
+    ...h,
+    gaps: [
+      [T0, T0 + HOUR],
+      [T0 + 30 * MIN, T0 + 2 * HOUR],
+    ],
+  });
+  near(history.gapHours(T0 - DAY, T0 + 3 * HOUR), 2, 'stretches noted by two windows overlap');
+  await env.load('state').update('usageHistory', { ...h, gaps: [], weeks: {}, open: {} });
+});
+
+// ───────── the four views ─────────
+
+/** A webview view as VS Code hands it over. */
+function fakeView() {
+  const view = {
+    visible: true,
+    description: undefined,
+    posted: [],
+    webview: {
+      options: {},
+      html: '',
+      cspSource: 'vscode-webview://x',
+      onDidReceiveMessage() {},
+      postMessage: async (m) => view.posted.push(m),
+    },
+    onDidChangeVisibility() {},
+    onDidDispose() {},
+  };
+  return view;
+}
+
+test('the sidebar: four views, the last two collapsed at first; each page is locked down and its script compiles', () => {
+  const views = context.extension.packageJSON.contributes.views.claudeAccounts;
+  assert.deepStrictEqual(
+    views.map((v) => [v.id, v.visibility || 'visible']),
     [
-      ['s2', 100],
-      ['s1', 0],
+      ['claudeAccounts.summary', 'visible'],
+      ['claudeAccounts.panel', 'visible'],
+      ['claudeAccounts.cost', 'collapsed'],
+      ['claudeAccounts.history', 'collapsed'],
     ]
   );
-  const [five, week] = card('__default__').used;
-  assert.deepStrictEqual([five.label, week.label], ['5-hour', 'weekly']);
-  assert.deepStrictEqual(five.rows[0], {
-    share: '100%',
-    project: 'alpha',
-    title: 'Arreglo del tablero',
-    context: '401k per response',
-    heavy: true,
-  });
-  assert.strictEqual(usage.usedByOf('nobody'), null);
+  const { page } = env.load('ui/view');
+  for (const v of views) assert.ok(env.webviews.get(v.id), `${v.id} is registered`);
+  for (const name of ['summary', 'accounts', 'cost', 'history']) {
+    const html = page({ render: env.load(`ui/client/${name}`).render }, 'vscode-webview://x', 'es');
+    assert.match(html, /default-src 'none'; style-src vscode-webview:\/\/x 'nonce-[^']+'; script-src 'nonce-[^']+';/);
+    const markup = html.replace(/<script[\s\S]*<\/script>/, '');
+    assert.ok(!/\son[a-z]+=/i.test(markup), 'no inline event handlers');
+    assert.ok(!/innerHTML|insertAdjacentHTML|eval\(/.test(html), 'no HTML built from strings');
+    const script = html.match(/<script nonce="[^"]+">([\s\S]*)<\/script>/)[1];
+    assert.doesNotThrow(() => new vm.Script(script), name);
+  }
+  const { configuration } = context.extension.packageJSON.contributes;
+  for (const gone of ['usageBreakdown', 'heavyConversationTokens']) assert.ok(!configuration.properties[`claudeAccounts.${gone}`], gone);
+  assert.deepStrictEqual(configuration.properties['claudeAccounts.modelPrices'].default, {});
 });
 
-test('live sessions: only running ones', () => {
+test('Summary: the week of both, the account to use and why, when they run out, and what the week cost', async () => {
+  const quota = env.load('quota');
+  saved('__default__', T0 - 5 * MIN, 40, 69, { fiveResets: T0 + 2 * HOUR, sevenResets: T0 + 96 * HOUR });
+  saved('b', T0 - 5 * MIN, 98, 38, { fiveResets: T0 + HOUR, sevenResets: T0 + 128 * HOUR });
+  await quota.refreshAllQuota();
+  await env.load('usage').refreshCurrentUsage();
+  const m = env.load('ui/summary').viewModel(T0);
+  assert.strictEqual(m.ready, true);
+  assert.deepStrictEqual([m.week.used, m.week.left], ['Week · 54% used', '46% left']);
   assert.deepStrictEqual(
-    liveSessions(dir('b'), () => false),
-    []
+    m.rows.map((r) => r.label),
+    [`${dn()} · 31% left`, 'B · 62% left']
   );
-  assert.deepStrictEqual(liveSessions(path.join(home, 'nowhere')), []);
-  write(path.join(dir('b'), 'sessions', '1.json'), '{');
-  assert.strictEqual(liveSessions(dir('b')).length, 1);
+  assert.strictEqual(m.pick.title, `Use ${dn()} now`);
+  assert.match(m.pick.lines[0], /^B is at 98% of its 5 hours until /);
+  assert.strictEqual(
+    m.pick.lines[1].replace(/\(([^()]|\([^()]*\))*\)(?=:)/, '(…)'),
+    `What ${dn()} has left runs out first (…): use it before it is lost.`
+  );
+  assert.deepStrictEqual([m.pick.switchId, m.pick.switchLabel], ['__default__', `Switch to ${dn()}`]);
+  assert.ok(m.forecast.line.startsWith(`At your pace of the last 7 days: ${dn()} runs out `), m.forecast.line);
+  assert.ok(m.forecast.line.endsWith(' and B lasts until it resets.'), m.forecast.line);
+  assert.match(m.spend, /^7 days: \d+(\.\d)? M tokens · ≈ \$1\.28$/);
+  assert.match(m.plan, /^≈ \d\.\d Pro accounts a week$/);
+  const view = fakeView();
+  env.webviews.get('claudeAccounts.summary').resolveWebviewView(view);
+  assert.strictEqual(view.description, `46% left · use ${dn()}`, 'shown in the header, also while collapsed');
+  assert.match(view.webview.html, /<html lang="en">/);
+
+  // Default used up: B is the only one, and Default is back at its reset.
+  saved('__default__', T0 - MIN, 40, 100, { fiveResets: T0 + 2 * HOUR, sevenResets: T0 + 96 * HOUR });
+  await quota.refreshAllQuota();
+  const only = env.load('ui/summary').viewModel(T0);
+  assert.deepStrictEqual([only.pick.title, only.pick.switchId], ['Keep using B', null]);
+  assert.ok(only.pick.lines[0].startsWith(`${dn()} cannot be used until `), only.pick.lines[0]);
+  saved('__default__', T0 - 5 * MIN, 40, 69, { fiveResets: T0 + 2 * HOUR, sevenResets: T0 + 96 * HOUR });
+  await quota.refreshAllQuota();
 });
 
-test('a heavy conversation is announced once, again when it grows, and after being compacted', async () => {
-  const heavy = env.load('heavy');
-  const at = (tokens, ts = Date.now(), side = false) => [JSON.parse(response('h', ts, { read: tokens, side }))];
-  const warnings = () => messages.filter((m) => /re-reads/.test(m.text)).length;
-  messages.length = 0;
-  await heavy.note(at(299999));
-  await heavy.note(at(500000, Date.now() - HOUR));
-  await heavy.note(at(500000, Date.now(), true));
-  assert.strictEqual(warnings(), 0, 'below, old, or a subagent');
-  await heavy.note(at(320000));
-  await heavy.note(at(400000));
-  assert.strictEqual(warnings(), 1);
-  assert.match(messages.find((m) => /re-reads/.test(m.text)).text, /re-reads 320k tokens/);
-  await heavy.note(at(480000));
-  assert.strictEqual(warnings(), 2, 'half as much again');
-  await heavy.note(at(40000));
-  await heavy.note(at(310000));
-  assert.strictEqual(warnings(), 3, 'it grew back after /compact');
-
-  let copied = '';
-  vscode.env.clipboard = { writeText: async (s) => (copied = s) };
-  env.respond = (_t, _x, items) => items[0];
-  await heavy.note(at(900000));
-  assert.strictEqual(copied, '/compact');
-  env.respond = (_t, _x, items) => items[1];
-  await heavy.note(at(2000000));
-  await heavy.note(at(9000000));
-  assert.strictEqual(warnings(), 5, 'not for this conversation any more');
-  env.respond = () => undefined;
-  env.settings.claudeAccounts.heavyConversationTokens = 0;
-  await heavy.note([JSON.parse(response('other', Date.now(), { read: 9e6 }))]);
-  assert.strictEqual(warnings(), 5, 'off');
-  assert.strictEqual(heavy.isHeavy(9e6), false);
-  env.settings.claudeAccounts.heavyConversationTokens = 300000;
+test('Tokens and cost: today or 7 days, in words, by model and by account', () => {
+  const m = env.load('ui/cost').viewModel();
+  const week = m.periods.week;
+  assert.match(week.sentence, /^In 7 days you used [\d.]+ million tokens: /);
+  assert.ok(week.sentence.includes('in Opus 5.5 ($'), week.sentence);
+  assert.ok(week.sentence.includes('in Zeta 9.1 (no price)'), week.sentence);
+  assert.match(week.sentence, /\. Total: \$1\.28\.$/);
+  assert.deepStrictEqual(
+    week.models.map((r) => r.name),
+    ['Opus 5.5', 'Haiku 5.5', 'Zeta 9.1']
+  );
+  assert.deepStrictEqual(
+    week.accounts.map((r) => [r.name, r.usd]),
+    [
+      ['B', '$1.06'],
+      [dn(), '$0.22'],
+      ['no known account', '$0.00'],
+    ]
+  );
+  assert.match(m.prices, /^Claude API list prices of Dec 1, 2026\. It is not what you pay/);
+  const view = fakeView();
+  env.webviews.get('claudeAccounts.cost').resolveWebviewView(view);
+  assert.strictEqual(view.description, '7 days · ≈ $1.28');
 });
 
-test('the watcher hands over only the conversations of this window', async () => {
-  const w = env.watchers.find((x) => !x.disposed && x.pattern.pattern.endsWith('*.jsonl'));
-  messages.length = 0;
-  const log = async (name, cwd) => {
-    const f = file(encodeProjectDir(cwd), `${name}.jsonl`);
-    write(f, response(name, Date.now(), { read: 700000, cwd }));
-    for (const h of w.handlers) await h({ fsPath: f });
-    await tick(5);
-  };
-  await log('w1', '/somewhere/else');
-  assert.ok(!messages.some((m) => /re-reads/.test(m.text)));
-  env.settings.claudeAccounts.onUsageLimit = 'ignore';
-  await log('w2', path.join(home, 'sub'));
+test('History: cost per day by account, the models of 30 days, and responses whose account is not known', () => {
+  const m = env.load('ui/history').viewModel(T0);
+  assert.ok(m.days.length >= 1);
+  assert.deepStrictEqual(m.legend.map((l) => l.name).sort(), ['B', dn(), 'no known account'].sort());
+  assert.deepStrictEqual(
+    m.models.map((r) => r.name),
+    ['Opus 5.5', 'Haiku 5.5', 'Zeta 9.1']
+  );
+  assert.strictEqual(m.total.usd, '$1.28');
+  assert.match(m.unknown, /^10 tokens \(\$0\.00\) are from before the extension noted/);
+  assert.ok(m.plan && m.plan.length >= 2, 'a plan recommendation from the weeks so far');
+  assert.strictEqual(m.weeks.length, 0);
+  assert.match(m.gaps, /: 0\.0$/);
+});
+
+test('Accounts: compact cards; the rest of each account behind More', () => {
+  const card = (id) =>
+    env
+      .load('ui/panel')
+      .viewModel()
+      .cards.find((c) => c.id === id);
+  const d = card('__default__');
+  assert.deepStrictEqual(
+    d.windows.map((w) => [w.label, w.pct]),
+    [
+      ['5 h', 40],
+      ['wk', 69],
+    ]
+  );
+  assert.strictEqual(d.age, 'Updated 5 min ago');
   assert.ok(
-    messages.some((m) => /re-reads 700k/.test(m.text)),
-    'also with the usage limits ignored'
+    d.details.some((x) => /^This week: .+ tokens · ≈ \$0\.22$/.test(x)),
+    d.details.join(' | ')
   );
-  env.settings.claudeAccounts.onUsageLimit = 'suggest';
+  const view = fakeView();
+  env.webviews.get('claudeAccounts.panel').resolveWebviewView(view);
+  assert.strictEqual(view.description, 'current: B');
 });
 
 test('status bar: one window, both, or every account; a click on another account never switches', () => {
@@ -306,15 +574,16 @@ test('status bar: one window, both, or every account; a click on another account
       sb.update();
       return items.filter((i) => !i.disposed);
     };
-    assert.match(show('window')[0].text, / · 60%/);
-    assert.match(show('both')[0].text, / · 5h 60% · 7d 20%/);
+    assert.match(show('window')[0].text, / · 98%/);
+    assert.match(show('both')[0].text, / · 5h 98% · 7d 38%/);
     assert.strictEqual(show('both').length, 1);
     const [main, other] = show('all');
-    assert.match(main.text, /5h 60% · 7d 20%/);
-    assert.strictEqual(other.text, '2️⃣ 5h 70% · 7d 90%');
+    assert.match(main.text, /5h 98% · 7d 38%/);
+    assert.match(other.text, / 5h 40% · 7d 69%$/);
     assert.strictEqual(other.command, 'claudeAccounts.panel.focus');
-    assert.match(other.tooltip.value, /weekly: 90%/);
-    assert.match(other.tooltip.value, /At this pace it runs out/);
+    assert.match(other.tooltip.value, /weekly: 69%/);
+    assert.match(other.tooltip.value, /At this pace/);
+    if (env.load('usage').usageOf('b').today.tokens) assert.match(main.tooltip.value, /Today: .+ tokens · ≈ \\\$/);
     assert.strictEqual(show('all').length, 2, 'updated, not added again');
     assert.strictEqual(show('both').length, 1, 'and removed');
     show('all');
@@ -326,23 +595,36 @@ test('status bar: one window, both, or every account; a click on another account
   }
 });
 
+test('live sessions: only running ones', () => {
+  assert.deepStrictEqual(
+    liveSessions(dir('b'), () => false),
+    []
+  );
+  assert.deepStrictEqual(liveSessions(path.join(home, 'nowhere')), []);
+  write(path.join(dir('b'), 'sessions', '1.json'), '{');
+  assert.strictEqual(liveSessions(dir('b')).length, 1);
+});
+
 // ───────── options ─────────
 
-test('forecast: for both windows, only the weekly one, or none', () => {
+test('forecast: for both windows, only the weekly one, or none (then not in the Summary either)', () => {
   const quota = env.load('quota');
+  saved('b', T0, 70, 90);
   const known = () => {
     const p = quota.paceOf('b', T0);
     return [!!p.fiveHour, !!p.sevenDay];
   };
-  assert.deepStrictEqual(known(), [true, true]);
-  env.settings.claudeAccounts.forecast = 'weekly';
-  assert.deepStrictEqual(known(), [false, true]);
-  const c = card('b');
-  assert.deepStrictEqual([c.windows[0].pace, /^At this pace/.test(c.windows[1].pace)], ['', true]);
-  env.settings.claudeAccounts.forecast = 'off';
-  assert.deepStrictEqual(known(), [false, false]);
-  const { configuration } = context.extension.packageJSON.contributes;
-  assert.strictEqual(configuration.properties['claudeAccounts.forecast'].default, 'weekly');
+  return quota.refreshQuota(env.load('accounts').findAccount('b')).then(() => {
+    assert.deepStrictEqual(known(), [true, true]);
+    env.settings.claudeAccounts.forecast = 'weekly';
+    assert.deepStrictEqual(known(), [false, true]);
+    env.settings.claudeAccounts.forecast = 'off';
+    assert.deepStrictEqual(known(), [false, false]);
+    assert.strictEqual(env.load('ui/summary').viewModel(T0).forecast, null);
+    const { configuration } = context.extension.packageJSON.contributes;
+    assert.strictEqual(configuration.properties['claudeAccounts.forecast'].default, 'weekly');
+    env.settings.claudeAccounts.forecast = 'both';
+  });
 });
 
 test('forecast: earlier readings are kept only when they are used', async () => {
@@ -351,7 +633,7 @@ test('forecast: earlier readings are kept only when they are used', async () => 
   const count = () => env.stored('usageSamples').b.length;
   const before = count();
   env.settings.claudeAccounts.forecast = 'weekly';
-  saved('b', T0, 71, 90);
+  saved('b', T0 + 1, 71, 90);
   await quota.refreshQuota(b);
   assert.strictEqual(count(), before);
   env.settings.claudeAccounts.forecast = 'both';
@@ -359,39 +641,14 @@ test('forecast: earlier readings are kept only when they are used', async () => 
   assert.strictEqual(count(), before + 1);
 });
 
-test('what used it: by project shows folders only; off works nothing out', async () => {
-  const usage = env.load('usage');
-  env.settings.claudeAccounts.usageBreakdown = 'project';
-  const [five] = card('b').used;
-  assert.deepStrictEqual(
-    five.rows.map((r) => [r.project, r.title, r.context]),
-    [
-      ['beta', '', ''],
-      ['alpha', '', ''],
-    ]
-  );
-  env.settings.claudeAccounts.usageBreakdown = 'off';
-  assert.strictEqual(card('b').used, null);
-  const seen = JSON.stringify(env.stored('sessionAccounts'));
-  sessionFile('b', process.pid, 's77', T0);
-  usage.noteSessions();
-  assert.strictEqual(JSON.stringify(env.stored('sessionAccounts')), seen, 'not even which account runs what');
-  env.settings.claudeAccounts.usageBreakdown = 'conversation';
-  await usage.refreshCurrentUsage();
-  const { configuration } = context.extension.packageJSON.contributes;
-  assert.strictEqual(configuration.properties['claudeAccounts.usageBreakdown'].default, 'off');
-});
-
-test('what used it: the section is there before anything was recorded, and says so', async () => {
-  await env.load('state').update('sessionAccounts', {});
-  assert.deepStrictEqual(card('b').used, []);
-  const { html } = env.load('ui/panel');
-  assert.ok(html('x').includes('s.nothing'));
-  // With separate histories only the selected account's is read: the others have no section at all.
-  env.settings.claudeAccounts.shareHistory = false;
-  assert.strictEqual(card('b').used, null);
-  assert.ok(card('__default__').used.length, 'all of it is its own');
-  env.settings.claudeAccounts.shareHistory = true;
+test('own prices: a setting corrects a model and the figures follow', async () => {
+  env.settings.claudeAccounts.modelPrices = { 'zeta-9-1': [0, 0, 0, 0, 1e6] };
+  await env.load('usage').refreshCurrentUsage();
+  const week = env.load('usage').spendOf().week;
+  assert.strictEqual(week.models['claude-zeta-9-1'].priced, true);
+  near(week.models['claude-zeta-9-1'].usd, 10, '10 tokens at $1M per million');
+  env.settings.claudeAccounts.modelPrices = {};
+  await env.load('usage').refreshCurrentUsage();
 });
 
 test('the organization can be hidden', async () => {

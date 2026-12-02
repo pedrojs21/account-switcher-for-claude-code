@@ -34,6 +34,7 @@ const K = {
   RATING: 'ratingPrompt', // global: { first, switches, asked, lastAsked, done }
   SAMPLES: 'usageSamples', // local: { [id]: [[at, 5-hour %, resetsAt]] }, the last 2 hours
   SESSIONS: 'sessionAccounts', // local: { [session]: [[account id, since]] }, which account ran a conversation
+  HISTORY: 'usageHistory', // local: usage per day, account and model; how each week ended; stretches with no account (src/history.js)
   WRAPPER_PREV: 'previousProcessWrapper', // global: claudeCode.claudeProcessWrapper before per-chat accounts
 };
 

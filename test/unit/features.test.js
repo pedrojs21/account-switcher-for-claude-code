@@ -89,14 +89,11 @@ test('the Accounts view: one card per account with meters, and only known action
   assert.deepStrictEqual(
     work.windows.map((w) => [w.label, w.pct]),
     [
-      ['5-hour', 81],
-      ['weekly', 20],
+      ['5 h', 81],
+      ['wk', 20],
     ]
   );
-  assert.ok(
-    work.notes.some((n) => /^as of /.test(n)),
-    'an hour-old reading says when it is from'
-  );
+  assert.match(work.age, /^as of /, 'an hour-old reading says when it is from');
 
   const provider = webviews.get('claudeAccounts.panel');
   assert.ok(provider, 'registered');
