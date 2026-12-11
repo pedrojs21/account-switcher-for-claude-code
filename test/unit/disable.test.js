@@ -143,6 +143,30 @@ test('a disabled account is never switched to, checked, counted or offered', asy
   await context.workspaceState.update('selectedAccount', DEFAULT_ID);
 });
 
+test('a project whose default account was disabled opens with another account', async () => {
+  const repo = env.load('repo');
+  const switching = env.load('switching');
+  repo.detectRepos();
+  const key = repo.getRepos()[0].key;
+  // The project had "b" as its default, applied and remembered here before "b" was disabled.
+  await repo.saveRepoDefaults({ [key]: { id: 'b' } });
+  await context.workspaceState.update('lastAppliedRepoDefault', 'b');
+  await context.workspaceState.update('selectedAccount', 'b');
+  const start = switching.startupAccount();
+  assert.strictEqual(start.account.id, DEFAULT_ID, 'opened again: the Default account');
+  assert.strictEqual(start.autoApplied, null, 'and no default is announced for it');
+  await switching.autoApply(); // folders added or settings changed: still nothing switches to it
+  assert.notStrictEqual(env.load('environment').state.envAccountId, 'b');
+
+  // A rule that also covers the project, for an account in use, wins then.
+  env.settings.claudeAccounts.rules = [{ pattern: home, account: 'a' }];
+  assert.strictEqual(switching.startupAccount().account.id, 'a', 'the rule decides');
+  env.settings.claudeAccounts.rules = [];
+  await repo.saveRepoDefaults({});
+  await context.workspaceState.update('lastAppliedRepoDefault', undefined);
+  await context.workspaceState.update('selectedAccount', DEFAULT_ID);
+});
+
 test('the views show it as disabled, last, without its old usage figures', () => {
   const { viewModel } = env.load('ui/panel');
   const m = viewModel();
