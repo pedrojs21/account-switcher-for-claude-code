@@ -13,6 +13,7 @@ function toPublic(a) {
     isDefault: a.dir === null,
     mode: a.mode,
     kind: a.kind || 'subscription',
+    disabled: !!a.disabled,
     configDir: accounts.configDirOf(a),
     email: id?.email ?? null,
     plan: id?.plan ?? null,
@@ -28,12 +29,13 @@ function createApi() {
     /** Every account, Default first. */
     getAccounts: () => accounts.allAccounts().map(toPublic),
     /**
-     * Switches this window to an account (id, name or e-mail). Resolves to false when none matches.
+     * Switches this window to an account (id, name or e-mail). Resolves to false when none matches, or
+     * when the one that matches is disabled.
      * @param {string} ref @param {{ reason?: string }} [opts]
      */
     switchAccount: async (ref, opts = {}) => {
       const a = accounts.findAccountByRef(ref);
-      if (!a) return false;
+      if (!a || a.disabled) return false;
       if (a.id !== accounts.selectedAccount().id) await selectAccount(a, opts.reason);
       return true;
     },

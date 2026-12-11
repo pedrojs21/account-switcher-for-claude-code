@@ -6,7 +6,8 @@ const state = require('./state');
 
 /**
  * @typedef {'subscription' | 'oauthToken' | 'apiKey' | 'bedrock' | 'vertex'} AccountKind
- * @typedef {{ id: string, dir: string | null, mode: 'shared' | 'isolated' | 'original', kind?: AccountKind }} AccountRecord
+ * @typedef {{ id: string, dir: string | null, mode: 'shared' | 'isolated' | 'original', kind?: AccountKind, disabled?: boolean }} AccountRecord
+ *   disabled: kept (login, folder, history) but never used: nothing switches to it, checks it or counts it
  * @typedef {AccountRecord & { name: string, color?: string, icon?: string, avatar?: string }} Account
  * @typedef {{ email: string | null, displayName?: string | null, organization: string | null, plan: string | null, loggedIn: boolean }} Identity
  */
@@ -24,7 +25,13 @@ const getRecords = () => state.get(K.ACCOUNTS, []);
 const saveRecords = (list) =>
   state.update(
     K.ACCOUNTS,
-    list.map(({ id, dir, mode, kind }) => (kind && kind !== 'subscription' ? { id, dir, mode, kind } : { id, dir, mode }))
+    list.map(({ id, dir, mode, kind, disabled }) => ({
+      id,
+      dir,
+      mode,
+      ...(kind && kind !== 'subscription' ? { kind } : {}),
+      ...(disabled ? { disabled: true } : {}),
+    }))
   );
 
 /** @returns {Record<string, { name?: string, color?: string, icon?: string }>} */
@@ -106,8 +113,30 @@ function kindLabel(k) {
   return t('Claude subscription');
 }
 
+// A disabled account is never the one in use: a window whose selection was disabled uses the Default one.
 /** @returns {Account} */
-const selectedAccount = () => findAccount(store().get(K.SELECTED)) || defaultAccount();
+const selectedAccount = () => {
+  const a = findAccount(store().get(K.SELECTED));
+  return a && !a.disabled ? a : defaultAccount();
+};
+
+// ───────── disabled accounts ─────────
+// For an account that is not used for a while (a subscription that ends, say): its login, folder and
+// history stay, but no window switches to it, its usage is not checked, and it is left out of the
+// accounts as one, the usage-limit suggestions and repository defaults. The Default account cannot be
+// disabled: it is where every window goes instead.
+
+/** @param {string} id @param {boolean} disabled */
+async function setDisabled(id, disabled) {
+  await saveRecords(getRecords().map((r) => (r.id === id ? { ...r, disabled } : r)));
+  notifyChanged();
+}
+
+// Throws the message the user sees when something would use a disabled account.
+/** @param {Account} a */
+function assertEnabled(a) {
+  if (a.disabled) throw new Error(t('Account "{0}" is disabled. Enable it to use it.', a.name));
+}
 
 // ───────── environment variables ─────────
 // Non-secret values live in the state files (never synced). Secret values live in SecretStorage and are
@@ -284,6 +313,8 @@ module.exports = {
   modeLabel,
   kindLabel,
   selectedAccount,
+  setDisabled,
+  assertEnabled,
   getEnvSpecs,
   envSpec,
   loadSecrets,

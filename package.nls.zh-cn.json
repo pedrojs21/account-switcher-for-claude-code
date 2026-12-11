@@ -21,6 +21,8 @@
   "cmd.relink": "重新链接共享项",
   "cmd.openFolder": "打开账户文件夹",
   "cmd.remove": "移除账户",
+  "cmd.disable": "停用账户",
+  "cmd.enable": "启用账户",
   "cmd.setRepoDefault": "设置此存储库的默认账户",
   "cmd.clearRepoDefault": "清除此存储库的默认账户",
   "cmd.addRule": "添加默认账户规则",

@@ -152,7 +152,7 @@ function updateOthers(cur) {
     f.showQuota() && cfg('statusBarUsage') === 'all'
       ? accounts
           .allAccounts()
-          .filter((a) => a.id !== cur.id && f.quotaLine(a.id))
+          .filter((a) => a.id !== cur.id && !a.disabled && f.quotaLine(a.id))
           .slice(0, MAX_OTHERS)
       : [];
   for (const [id, it] of others) {

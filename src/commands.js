@@ -34,14 +34,19 @@ function accountArg(arg) {
   return null;
 }
 
-/** @param {any} arg @param {string} placeHolder */
-async function accountOrPick(arg, placeHolder) {
+/**
+ * @param {any} arg @param {string} placeHolder
+ * @param {{ exclude?: string[], usable?: boolean }} [opts] usable: the command uses the account (so a
+ *   disabled one is refused), rather than manages it
+ */
+async function accountOrPick(arg, placeHolder, opts = {}) {
   if (arg !== undefined && arg !== null) {
     const a = accountArg(arg);
     if (!a) throw new Error(t('No account matches "{0}".', typeof arg === 'string' ? arg : JSON.stringify(arg)));
+    if (opts.usable) accounts.assertEnabled(a);
     return a;
   }
-  return pickAccount(placeHolder);
+  return pickAccount(placeHolder, opts);
 }
 
 // ───────── switching ─────────
@@ -63,7 +68,13 @@ async function cmdSwitch(arg) {
       label: '$(sync) ' + t('Reload window to use "{0}" in the Claude Code panel', cur.name),
       action: 'workbench.action.reloadWindow',
     });
-  items.push(...accounts.allAccounts().map((a) => accountItem(a)));
+  // Disabled accounts are not offered: "Manage accounts" lists them, to enable them again.
+  items.push(
+    ...accounts
+      .allAccounts()
+      .filter((a) => !a.disabled)
+      .map((a) => accountItem(a))
+  );
   items.push({ label: '', kind: vscode.QuickPickItemKind.Separator });
   items.push({ label: '$(add) ' + t('Add account...'), action: 'claudeAccounts.add' });
   if (repo.getRepos().length) {
@@ -89,7 +100,7 @@ async function cmdSwitch(arg) {
 
 async function cmdSwitchToPrevious() {
   const prev = accounts.findAccount(store().get(K.PREVIOUS));
-  if (!prev || prev.id === accounts.selectedAccount().id) {
+  if (!prev || prev.disabled || prev.id === accounts.selectedAccount().id) {
     vscode.window.showInformationMessage(t('There is no previous account in this window yet.'));
     return;
   }
@@ -384,7 +395,7 @@ function onTerminalClosed(term) {
 
 /** @param {any} [arg] */
 async function cmdOpenTerminal(arg) {
-  const a = await accountOrPick(arg, t('Open a terminal as which account?'));
+  const a = await accountOrPick(arg, t('Open a terminal as which account?'), { usable: true });
   if (!a) return;
   env.createAccountTerminal(a, {
     name: t('Claude: {0}', a.name),
@@ -608,6 +619,66 @@ async function cmdRemove(arg) {
   else vscode.window.showInformationMessage(t('Account "{0}" removed.', a.name));
 }
 
+// ───────── disabling ─────────
+// A disabled account keeps its login, folder and history, but nothing uses it (see accounts.js).
+
+/** @param {any} [arg] */
+async function cmdDisable(arg) {
+  const off = accounts
+    .allAccounts()
+    .filter((x) => x.id === DEFAULT_ID || x.disabled)
+    .map((x) => x.id);
+  if ((arg === undefined || arg === null) && off.length === accounts.allAccounts().length) {
+    vscode.window.showInformationMessage(t('There is no account to disable.'));
+    return;
+  }
+  const a = await accountOrPick(arg, t('Disable which account?'), { exclude: off });
+  if (!a) return;
+  if (a.id === DEFAULT_ID) throw new Error(t('The Default account cannot be disabled.'));
+  if (a.disabled) return;
+  const disableBtn = t('Disable');
+  const ok = await vscode.window.showWarningMessage(
+    t('Disable account "{0}"?', a.name),
+    {
+      modal: true,
+      detail: t(
+        'No window will switch to it, and its usage is not checked or counted. Its login, folder and history stay as they are: enable it again whenever you want.'
+      ),
+    },
+    disableBtn
+  );
+  if (ok !== disableBtn) return;
+  const wasCurrent = accounts.selectedAccount().id === a.id;
+  await accounts.setDisabled(a.id, true);
+  await accounts.setLimit(a.id, null);
+  rt.log.info(`Account disabled: ${a.id}`);
+  await health.refresh().catch(() => null);
+  if (wasCurrent) await selectAccount(accounts.defaultAccount(), t('{0} disabled', a.name));
+  else vscode.window.showInformationMessage(t('Account "{0}" disabled.', a.name));
+}
+
+/** @param {any} [arg] */
+async function cmdEnable(arg) {
+  const on = accounts
+    .allAccounts()
+    .filter((x) => !x.disabled)
+    .map((x) => x.id);
+  if ((arg === undefined || arg === null) && on.length === accounts.allAccounts().length) {
+    vscode.window.showInformationMessage(t('No account is disabled.'));
+    return;
+  }
+  const a = await accountOrPick(arg, t('Enable which account?'), { exclude: on });
+  if (!a || !a.disabled) return;
+  await accounts.setDisabled(a.id, false);
+  rt.log.info(`Account enabled: ${a.id}`);
+  await identity.refreshIdentity(a).catch(() => null);
+  notifyChanged();
+  await health.refresh().catch(() => null);
+  const switchBtn = t('Switch to it');
+  const pick = await vscode.window.showInformationMessage(t('Account "{0}" enabled.', a.name), switchBtn);
+  if (pick === switchBtn) await selectAccount(/** @type {Account} */ (accounts.findAccount(a.id)));
+}
+
 /** @param {any} [arg] */
 async function cmdToIsolated(arg) {
   const a = await accountOrPick(arg, t('Isolate which account?'));
@@ -668,16 +739,17 @@ async function cmdManage(arg) {
   }
   const acc = /** @type {Account} */ (a);
   const actions = [];
-  if (acc.id !== accounts.selectedAccount().id)
+  if (acc.disabled) actions.push({ label: '$(pass) ' + t('Enable'), run: () => cmdEnable(acc) });
+  else if (acc.id !== accounts.selectedAccount().id)
     actions.push({ label: '$(arrow-swap) ' + t('Switch to it'), run: () => selectAccount(acc) });
   if (acc.kind === 'subscription') actions.push({ label: '$(key) ' + t('Log in'), run: () => cmdLogin(acc) });
+  if (!acc.disabled) actions.push({ label: '$(terminal) ' + t('Open terminal as this account'), run: () => cmdOpenTerminal(acc) });
   actions.push(
-    { label: '$(terminal) ' + t('Open terminal as this account'), run: () => cmdOpenTerminal(acc) },
     { label: '$(edit) ' + t('Rename'), run: () => cmdRename(acc) },
     { label: '$(symbol-color) ' + t('Appearance (color, icon, image)'), run: () => cmdAppearance(acc) },
     { label: '$(symbol-variable) ' + t('Environment variables'), run: () => cmdEditEnv(acc) }
   );
-  if (repo.getRepos().length)
+  if (repo.getRepos().length && !acc.disabled)
     actions.push({ label: '$(pin) ' + t('Make it the default for this repository'), run: () => cmdSetRepoDefault(acc) });
   if (acc.id !== DEFAULT_ID) {
     actions.push(
@@ -689,6 +761,12 @@ async function cmdManage(arg) {
       actions.push({ label: '$(sync) ' + t('Relink shared items'), run: () => cmdRelink(acc) });
   }
   actions.push({ label: '$(folder-opened) ' + t('Open account folder'), run: () => cmdOpenFolder(acc) });
+  if (acc.id !== DEFAULT_ID && !acc.disabled)
+    actions.push({
+      label: '$(circle-slash) ' + t('Disable'),
+      detail: t('Stop using this account until you enable it again'),
+      run: () => cmdDisable(acc),
+    });
   if (acc.id !== DEFAULT_ID) actions.push({ label: '$(trash) ' + t('Remove'), run: () => cmdRemove(acc) });
   const act = await vscode.window.showQuickPick(actions, { placeHolder: acc.name });
   if (act) await act.run();
@@ -704,8 +782,9 @@ async function cmdSetRepoDefault(arg) {
     if (!repo.getRepos().length) vscode.window.showWarningMessage(t('Open a folder to set a default account.'));
     return;
   }
-  const acc = arg ? accountArg(arg) : await pickAccount(t('Default account for {0}', r.label));
+  const acc = arg ? accountArg(arg) : await pickAccount(t('Default account for {0}', r.label), { usable: true });
   if (!acc) return;
+  accounts.assertEnabled(acc);
   await repo.saveRepoDefaults({ ...repo.getRepoDefaults(), [r.key]: repo.storedValueFor(acc) });
   await rt.ctx.workspaceState.update(K.LAST_APPLIED, acc.id);
   rt.log.info(`Repository default: ${r.key} -> ${acc.id}`);
@@ -754,7 +833,7 @@ async function cmdAddRule() {
     if (!pattern) return;
     pattern = pattern.trim();
   }
-  const acc = await pickAccount(t('Account for {0}', pattern));
+  const acc = await pickAccount(t('Account for {0}', pattern), { usable: true });
   if (!acc) return;
   const current = vscode.workspace.getConfiguration('claudeAccounts').inspect('rules')?.globalValue;
   const rules = [...(Array.isArray(current) ? current : []).filter((x) => x?.pattern !== pattern), { pattern, account: acc.id }];
@@ -1009,6 +1088,8 @@ module.exports = {
   cmdAppearance,
   cmdEditEnv,
   cmdRemove,
+  cmdDisable,
+  cmdEnable,
   cmdToIsolated,
   cmdToShared,
   cmdRelink,

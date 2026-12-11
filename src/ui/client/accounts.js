@@ -47,16 +47,19 @@ function renderAccounts(m, ui) {
   }
 
   function card(c) {
-    const li = el('li', 'card' + (c.current ? ' current' : ''));
-    li.setAttribute('aria-label', c.name + (c.current ? ' (' + s.current + ')' : ''));
+    const li = el('li', 'card' + (c.current ? ' current' : '') + (c.disabled ? ' off' : ''));
+    li.setAttribute('aria-label', c.name + (c.current ? ' (' + s.current + ')' : c.disabled ? ' (' + s.disabled + ')' : ''));
     const head = el('div', 'row');
     // The same colour as in the week bar and the charts.
     head.append(swatch(c.accent));
     if (c.emoji) head.append(el('span', '', c.emoji));
     head.append(el('span', 'name strong', c.name));
     if (c.current) head.append(el('span', 'badge', s.current));
+    if (c.disabled) head.append(el('span', 'badge', s.disabled));
     head.append(el('span', 'age grow small muted', c.age || ''));
-    if (c.loggedOut) head.append(button(s.login, 'login', c.id, { primary: true }));
+    // A disabled account offers only to be enabled: switching to it is what it is kept from.
+    if (c.disabled) head.append(button(s.enable, 'enable', c.id));
+    else if (c.loggedOut) head.append(button(s.login, 'login', c.id, { primary: true }));
     else if (!c.current) head.append(button(s.switch, 'switch', c.id, { primary: true }));
     if (c.canRefresh) {
       const label = (c.checking ? s.refreshing : s.refresh) + ' (' + c.name + ')';
@@ -88,9 +91,11 @@ function renderAccounts(m, ui) {
       more.style.marginTop = '6px';
       for (const line of c.details) more.append(el('div', 'note', line));
       const actions = el('div', 'actions');
-      if (!c.current) actions.append(button(s.continue, 'continue', c.id, { title: s.continueTitle }));
+      if (!c.current && !c.disabled) actions.append(button(s.continue, 'continue', c.id, { title: s.continueTitle }));
       if (c.newChat) actions.append(button(s.newChat, 'newChat', c.id, { title: s.newChatTitle }));
-      actions.append(button(s.terminal, 'terminal', c.id, { title: s.terminalTitle }), button(s.manage, 'manage', c.id));
+      if (!c.disabled) actions.append(button(s.terminal, 'terminal', c.id, { title: s.terminalTitle }));
+      actions.append(button(s.manage, 'manage', c.id));
+      if (c.canDisable) actions.append(button(s.disable, 'disable', c.id, { title: s.disableTitle }));
       more.append(actions);
       li.append(more);
     }

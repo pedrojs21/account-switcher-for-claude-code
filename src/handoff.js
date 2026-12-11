@@ -82,6 +82,7 @@ async function openConversation(a, id) {
  * @param {Account} target @param {string} [reason] @param {{ file?: string, auto?: boolean }} [opts]
  */
 async function continueInPanel(target, reason, { file, auto = false } = {}) {
+  accounts.assertEnabled(target); // before anything is copied
   const cur = accounts.selectedAccount();
   if (target.id === cur.id) {
     vscode.window.showInformationMessage(t('This window already uses "{0}".', target.name));
@@ -180,6 +181,7 @@ function resumeInTerminal(a, id) {
 // Opens a terminal as `target` that continues the latest conversation of this window's folders.
 /** @param {Account} target */
 async function continueInTerminal(target) {
+  accounts.assertEnabled(target);
   const cur = accounts.selectedAccount();
   if (target.id === cur.id) return resumeInTerminal(target, null);
   const session = await latestSession(accounts.configDirOf(cur), fileFolders());

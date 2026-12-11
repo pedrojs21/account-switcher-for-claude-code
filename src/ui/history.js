@@ -152,7 +152,7 @@ function viewModel(now = Date.now()) {
     ];
   });
   const uses = /** @type {number[]} */ (blocks.map((b) => b.use).filter((u) => u !== null));
-  const limited = c ? c.list.length : accounts.allAccounts().length;
+  const limited = c ? c.list.length : accounts.allAccounts().filter((a) => !a.disabled).length;
   const plan = uses.length
     ? planLines(Math.min(...uses), Math.max(...uses), limited, history.gapHours(now - 14 * DAY, now), perPoint)
     : null;

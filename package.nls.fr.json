@@ -21,6 +21,8 @@
   "cmd.relink": "Recréer les liens des éléments partagés",
   "cmd.openFolder": "Ouvrir le dossier d'un compte",
   "cmd.remove": "Supprimer un compte",
+  "cmd.disable": "Désactiver un compte",
+  "cmd.enable": "Activer un compte",
   "cmd.setRepoDefault": "Définir le compte par défaut de ce dépôt",
   "cmd.clearRepoDefault": "Supprimer le compte par défaut de ce dépôt",
   "cmd.addRule": "Ajouter une règle de compte par défaut",

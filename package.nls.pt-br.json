@@ -21,6 +21,8 @@
   "cmd.relink": "Religar itens compartilhados",
   "cmd.openFolder": "Abrir a pasta da conta",
   "cmd.remove": "Remover conta",
+  "cmd.disable": "Desativar conta",
+  "cmd.enable": "Ativar conta",
   "cmd.setRepoDefault": "Definir conta padrão deste repositório",
   "cmd.clearRepoDefault": "Remover conta padrão deste repositório",
   "cmd.addRule": "Adicionar regra de conta padrão",

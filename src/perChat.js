@@ -29,9 +29,10 @@ const active = () => enabled() && currentWrapper() === scriptPath();
 const isLauncher = (p) => typeof p === 'string' && path.basename(p) === w.SCRIPT_NAME && path.basename(path.dirname(p)) === '.bridge';
 
 // Accounts a single chat can use: the launcher can only change the folder, not supply a key or token,
-// so the account must sign in with its own claude.ai login and set no variables of its own.
+// so the account must sign in with its own claude.ai login and set no variables of its own. Never a
+// disabled one.
 /** @param {Account} a */
-const eligible = (a) => a.kind === 'subscription' && Object.keys(accounts.envSpec(a.id)).length === 0;
+const eligible = (a) => a.kind === 'subscription' && !a.disabled && Object.keys(accounts.envSpec(a.id)).length === 0;
 
 // Identifies this window to the launcher, and tells it the window's base profile (the Default account
 // can differ between windows started with and without CLAUDE_CONFIG_DIR). Set before the Claude Code
@@ -127,6 +128,7 @@ async function syncNow() {
  */
 async function openAs(a) {
   if (!vscode.extensions.getExtension(OFFICIAL_EXTENSION_ID)) throw new Error(t('The Claude Code extension is not installed.'));
+  accounts.assertEnabled(a);
   if (!eligible(a))
     throw new Error(
       t('"{0}" signs in with a key, a token or variables of its own, so it can only be used by switching the window.', a.name)

@@ -21,6 +21,8 @@
   "cmd.relink": "Relink shared items",
   "cmd.openFolder": "Open account folder",
   "cmd.remove": "Remove account",
+  "cmd.disable": "Disable account",
+  "cmd.enable": "Enable account",
   "cmd.setRepoDefault": "Set default account for this repository",
   "cmd.clearRepoDefault": "Clear default account for this repository",
   "cmd.addRule": "Add default-account rule",

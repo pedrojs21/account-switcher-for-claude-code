@@ -16,7 +16,7 @@ const SCHEMA_VERSION = 3;
 
 const K = {
   SCHEMA: 'schemaVersion', // global
-  ACCOUNTS: 'accounts', // local: [{ id, dir, mode, kind }]
+  ACCOUNTS: 'accounts', // local: [{ id, dir, mode, kind, disabled }]
   META: 'accountMeta', // synced: { [id]: { name, color, icon } }
   ENV_V1: 'accountEnv', // 1.x only, migrated to ENV + secrets
   ENV: 'accountEnvironment', // local: { [id]: { NAME: { value } | { secret: true } } }

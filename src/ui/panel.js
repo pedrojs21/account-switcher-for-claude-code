@@ -5,7 +5,7 @@
 // week, and whether the plan fits. Every action runs a registered command, so the view adds no behavior of its
 // own. The Explorer tree stays as the plain-list alternative.
 const vscode = require('vscode');
-const { t, COLORS } = require('../runtime');
+const { t, COLORS, DEFAULT_ID } = require('../runtime');
 const accounts = require('../accounts');
 const quota = require('../quota');
 const usage = require('../usage');
@@ -61,7 +61,9 @@ function age(at, now) {
 
 /** @param {Account} a @param {Account} cur */
 function cardModel(a, cur, now = Date.now()) {
-  const q = quota.quotaOf(a.id);
+  const disabled = !!a.disabled;
+  // A disabled account's last usage figures are old news: they are not shown.
+  const q = disabled ? null : quota.quotaOf(a.id);
   const signedIn = accounts.isSignedIn(a);
   const subscription = a.kind === 'subscription';
   const windows = q
@@ -82,7 +84,7 @@ function cardModel(a, cur, now = Date.now()) {
         q.extra.limit === null ? '?' : money(q.extra.limit, q.extra.currency)
       )
     );
-  if (quota.autoChecks() && quota.pausedUntil(a.id, now)) details.push(t('Not checked on its own: paused until it resets'));
+  if (!disabled && quota.autoChecks() && quota.pausedUntil(a.id, now)) details.push(t('Not checked on its own: paused until it resets'));
   const cycle = usage.usageOf(a.id)?.cycle;
   if (cycle && cycle.tokens) details.push(t('This week: {0} tokens · ≈ {1}', f.tokens(cycle.tokens), f.usd(cycle.usd)));
   return {
@@ -92,11 +94,17 @@ function cardModel(a, cur, now = Date.now()) {
     color: a.color && COLORS.includes(a.color) ? a.color : '',
     accent: colorOf(a),
     current: a.id === cur.id,
-    loggedOut: subscription && signedIn === false,
-    age: q?.at ? age(q.at, now) : signedIn === false && subscription ? t('Not logged in') : '',
-    limit: f.limitLine(a.id),
+    disabled,
+    canDisable: !disabled && a.id !== DEFAULT_ID,
+    loggedOut: !disabled && subscription && signedIn === false,
+    age: disabled ? '' : q?.at ? age(q.at, now) : signedIn === false && subscription ? t('Not logged in') : '',
+    limit: disabled ? '' : f.limitLine(a.id),
     windows,
-    empty: !q && subscription && signedIn ? t('Usage appears after Claude Code checks it for this account.') : '',
+    empty: disabled
+      ? t('Not used, checked or counted until you enable it.')
+      : !q && subscription && signedIn
+        ? t('Usage appears after Claude Code checks it for this account.')
+        : '',
     details,
     newChat: perChat.active() && perChat.eligible(a),
     canRefresh: quota.checkable(a),
@@ -106,6 +114,7 @@ function cardModel(a, cur, now = Date.now()) {
 
 function viewModel(now = Date.now()) {
   const cur = accounts.selectedAccount();
+  const all = accounts.allAccounts();
   const started = accounts.findAccount(env.state.panelAccountId);
   return {
     tabs: { label: t('Views'), accounts: t('Accounts'), cost: t('Spend'), history: t('History') },
@@ -119,9 +128,14 @@ function viewModel(now = Date.now()) {
           action: 'reload',
         }
       : null,
-    cards: accounts.allAccounts().map((a) => cardModel(a, cur, now)),
+    // Disabled accounts last: they are kept, not used.
+    cards: [...all.filter((a) => !a.disabled), ...all.filter((a) => a.disabled)].map((a) => cardModel(a, cur, now)),
     strings: {
       current: t('current'),
+      disabled: t('disabled'),
+      enable: t('Enable'),
+      disable: t('Disable'),
+      disableTitle: t('Stop using this account until you enable it again'),
       switch: t('Switch'),
       login: t('Log in'),
       terminal: t('Terminal'),

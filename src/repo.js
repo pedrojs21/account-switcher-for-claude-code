@@ -93,14 +93,15 @@ function storedValueFor(account) {
   return email ? { id: account.id, email } : { id: account.id };
 }
 
+// A default or rule that names a disabled account is skipped, as if it were not there.
 /** @param {Repo} repo @returns {Omit<ResolvedDefault, 'conflicts'> | null} */
 function resolveFor(repo) {
   const stored = storedDefault(repo.key);
   const repoAcc = stored && accountForStored(stored);
-  if (repoAcc) return { account: repoAcc, source: 'repo', repo };
+  if (repoAcc && !repoAcc.disabled) return { account: repoAcc, source: 'repo', repo };
   const rule = matchRule(cfg('rules'), { folder: repo.folder, remote: repo.remote, home: os.homedir(), platform: process.platform });
   const ruleAcc = rule && accounts.findAccountByRef(rule.account);
-  return ruleAcc ? { account: ruleAcc, source: 'rule', pattern: rule.pattern, repo } : null;
+  return ruleAcc && !ruleAcc.disabled ? { account: ruleAcc, source: 'rule', pattern: rule.pattern, repo } : null;
 }
 
 // An explicit repository default wins over rules; in a multi-root window the first folder that

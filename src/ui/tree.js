@@ -31,18 +31,26 @@ class AccountsTree {
     const parts = [];
     if (a.id === cur.id) parts.push(t('current'));
     const id = accounts.getIdentity(a.id);
-    if (a.kind !== 'subscription') parts.push(accounts.kindLabel(a.kind));
-    else if (accounts.isSignedIn(a) === false) parts.push(t('not logged in'));
-    else if (cfg('showPlan') && id?.plan) parts.push(id.plan);
-    const q = f.quotaLine(a.id);
-    if (q) parts.push(q);
-    if (accounts.activeLimit(a.id)) parts.push(t('usage limit reached'));
+    // A disabled account's last usage figures are old news.
+    const q = a.disabled ? '' : f.quotaLine(a.id);
+    if (a.disabled) parts.push(t('disabled'));
+    else {
+      if (a.kind !== 'subscription') parts.push(accounts.kindLabel(a.kind));
+      else if (accounts.isSignedIn(a) === false) parts.push(t('not logged in'));
+      else if (cfg('showPlan') && id?.plan) parts.push(id.plan);
+      if (q) parts.push(q);
+      if (accounts.activeLimit(a.id)) parts.push(t('usage limit reached'));
+    }
     item.description = parts.join(' · ');
     item.iconPath =
       identity.avatarUri(a) ||
-      new vscode.ThemeIcon(a.id === cur.id ? 'pass-filled' : f.isEmojiIcon(a) ? 'account' : a.icon || 'account', f.themeColor(a.color));
+      new vscode.ThemeIcon(
+        a.id === cur.id ? 'pass-filled' : a.disabled ? 'circle-slash' : f.isEmojiIcon(a) ? 'account' : a.icon || 'account',
+        f.themeColor(a.color)
+      );
+    // "disabled" takes the place of "other", so the menus that use the account leave it out.
     const flags = ['account'];
-    flags.push(a.id === cur.id ? 'current' : 'other');
+    flags.push(a.id === cur.id ? 'current' : a.disabled ? 'disabled' : 'other');
     if (a.id === DEFAULT_ID) flags.push('default');
     else flags.push(a.mode);
     if (a.kind === 'subscription') flags.push('login');
@@ -56,8 +64,9 @@ class AccountsTree {
     if (idLine) line(f.md(idLine));
     line(f.md(t('Folder: {0}', accounts.configDirOf(a))));
     line(f.md(t('Mode: {0}', accounts.modeLabel(a.mode))));
+    if (a.disabled) line(`$(circle-slash) ${f.md(t('Not used, checked or counted until you enable it.'))}`);
     if (q) line(f.md(q));
-    const lim = f.limitLine(a.id);
+    const lim = a.disabled ? '' : f.limitLine(a.id);
     if (lim) line(`$(watch) ${f.md(lim)}`);
     const d = repo.resolveDefault();
     if (d && d.account.id === a.id) line(f.md(d.source === 'rule' ? t('default by rule') : t('repository default')));

@@ -150,6 +150,8 @@ function activate(context) {
     reg('claudeAccounts.appearance', commands.cmdAppearance),
     reg('claudeAccounts.editEnvironment', commands.cmdEditEnv),
     reg('claudeAccounts.remove', commands.cmdRemove),
+    reg('claudeAccounts.disable', commands.cmdDisable),
+    reg('claudeAccounts.enable', commands.cmdEnable),
     reg('claudeAccounts.makeIsolated', commands.cmdToIsolated),
     reg('claudeAccounts.makeShared', commands.cmdToShared),
     reg('claudeAccounts.relink', commands.cmdRelink),
@@ -169,14 +171,16 @@ function activate(context) {
     reg('claudeAccounts.refresh', () => vscode.window.withProgress({ location: { viewId: VIEW_ID } }, commands.cmdRefresh)),
     reg('claudeAccounts.refreshAccount', commands.cmdRefreshAccount),
     reg('claudeAccounts.continueInTerminal', async (arg) => {
-      const a = arg ? commands.accountArg(arg) : await pickAccount(t('Continue the latest conversation as which account?'));
+      const a = arg
+        ? commands.accountArg(arg)
+        : await pickAccount(t('Continue the latest conversation as which account?'), { usable: true });
       if (a) await handoff.continueInTerminal(a);
     }),
     reg('claudeAccounts.continueInPanel', async (arg) => {
       const cur = accounts.selectedAccount();
       const a = arg
         ? commands.accountArg(arg)
-        : await pickAccount(t('Continue the latest conversation of this folder with which account?'), { exclude: [cur.id] });
+        : await pickAccount(t('Continue the latest conversation of this folder with which account?'), { exclude: [cur.id], usable: true });
       if (a) await handoff.continueInPanel(a);
     }),
     reg('claudeAccounts.newChatAs', async (arg) => {
@@ -242,6 +246,8 @@ function activate(context) {
       if (!s.focused) return;
       quota.noteUse();
       if (cfg('scope') === 'user') switching.syncFromStore();
+      // Its account may have been disabled in another window.
+      background('disabled account', switching.leaveDisabled);
       background('limits', limits.checkExpired);
       if (Date.now() - lastFocusRefresh > 60e3) {
         lastFocusRefresh = Date.now();

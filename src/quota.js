@@ -134,9 +134,10 @@ function markChecking(id, delta) {
   notifyChanged();
 }
 
-// Only a claude.ai login has plan limits that Claude Code can check.
+// Only a claude.ai login has plan limits that Claude Code can check, and a disabled account is left alone
+// (which also leaves it out of the accounts as one).
 /** @param {Account} a */
-const checkable = (a) => a.kind === 'subscription' && accounts.isSignedIn(a) === true;
+const checkable = (a) => a.kind === 'subscription' && !a.disabled && accounts.isSignedIn(a) === true;
 
 // When an account that is used up can be used again: until then its figures cannot change, so it is not
 // checked on its own. Null when it is not used up, or when paid extra usage keeps counting.

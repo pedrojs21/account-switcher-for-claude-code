@@ -21,6 +21,8 @@
   "cmd.relink": "Gemeinsame Elemente neu verknüpfen",
   "cmd.openFolder": "Kontoordner öffnen",
   "cmd.remove": "Konto entfernen",
+  "cmd.disable": "Konto deaktivieren",
+  "cmd.enable": "Konto aktivieren",
   "cmd.setRepoDefault": "Standardkonto für dieses Repository festlegen",
   "cmd.clearRepoDefault": "Standardkonto für dieses Repository entfernen",
   "cmd.addRule": "Standardkonto-Regel hinzufügen",

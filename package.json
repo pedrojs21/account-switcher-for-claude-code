@@ -197,6 +197,18 @@
         "icon": "$(trash)"
       },
       {
+        "command": "claudeAccounts.disable",
+        "title": "%cmd.disable%",
+        "category": "%category%",
+        "icon": "$(circle-slash)"
+      },
+      {
+        "command": "claudeAccounts.enable",
+        "title": "%cmd.enable%",
+        "category": "%category%",
+        "icon": "$(pass)"
+      },
+      {
         "command": "claudeAccounts.setRepoDefault",
         "title": "%cmd.setRepoDefault%",
         "category": "%category%",
@@ -420,12 +432,22 @@
         },
         {
           "command": "claudeAccounts.openTerminal",
-          "when": "view == claudeAccounts.accounts && viewItem =~ /^account/",
+          "when": "view == claudeAccounts.accounts && viewItem =~ /^account(?!.*\\.disabled\\b)/",
           "group": "inline@3"
+        },
+        {
+          "command": "claudeAccounts.enable",
+          "when": "view == claudeAccounts.accounts && viewItem =~ /\\.disabled\\b/",
+          "group": "inline@1"
         },
         {
           "command": "claudeAccounts.switch",
           "when": "view == claudeAccounts.accounts && viewItem =~ /\\.other\\b/",
+          "group": "1_use@1"
+        },
+        {
+          "command": "claudeAccounts.enable",
+          "when": "view == claudeAccounts.accounts && viewItem =~ /\\.disabled\\b/",
           "group": "1_use@1"
         },
         {
@@ -435,7 +457,7 @@
         },
         {
           "command": "claudeAccounts.openTerminal",
-          "when": "view == claudeAccounts.accounts && viewItem =~ /^account/",
+          "when": "view == claudeAccounts.accounts && viewItem =~ /^account(?!.*\\.disabled\\b)/",
           "group": "1_use@3"
         },
         {
@@ -455,7 +477,7 @@
         },
         {
           "command": "claudeAccounts.setRepoDefault",
-          "when": "view == claudeAccounts.accounts && viewItem =~ /^account/ && workspaceFolderCount > 0",
+          "when": "view == claudeAccounts.accounts && viewItem =~ /^account(?!.*\\.disabled\\b)/ && workspaceFolderCount > 0",
           "group": "1_use@7"
         },
         {
@@ -492,6 +514,11 @@
           "command": "claudeAccounts.openFolder",
           "when": "view == claudeAccounts.accounts && viewItem =~ /^account/",
           "group": "3_profile@3"
+        },
+        {
+          "command": "claudeAccounts.disable",
+          "when": "view == claudeAccounts.accounts && viewItem =~ /^(?!.*\\.disabled\\b).*\\.(shared|isolated)\\b/",
+          "group": "9_remove@0"
         },
         {
           "command": "claudeAccounts.remove",

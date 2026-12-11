@@ -21,6 +21,8 @@
   "cmd.relink": "共有項目の再リンク",
   "cmd.openFolder": "アカウント フォルダーを開く",
   "cmd.remove": "アカウントの削除",
+  "cmd.disable": "アカウントを無効化",
+  "cmd.enable": "アカウントを有効化",
   "cmd.setRepoDefault": "このリポジトリの既定のアカウントを設定",
   "cmd.clearRepoDefault": "このリポジトリの既定のアカウントを解除",
   "cmd.addRule": "既定のアカウントのルールを追加",

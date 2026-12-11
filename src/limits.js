@@ -41,12 +41,13 @@ function init(fns) {
   if (fns.continueIn) continueIn = fns.continueIn;
 }
 
-// Accounts to move to, best first: signed in, not limited, lowest known usage (unknown counts as half).
+// Accounts to move to, best first: enabled, signed in, not limited, lowest known usage (unknown counts as
+// half).
 /** @param {Account} current */
 function rankCandidates(current) {
   return accounts
     .allAccounts()
-    .filter((a) => a.id !== current.id && accounts.isSignedIn(a) !== false && !accounts.activeLimit(a.id))
+    .filter((a) => a.id !== current.id && !a.disabled && accounts.isSignedIn(a) !== false && !accounts.activeLimit(a.id))
     .map((a, i) => ({ a, i, peak: peakUsage(quota.quotaOf(a.id)) }))
     .sort((x, y) => (x.peak ?? 50) - (y.peak ?? 50) || x.i - y.i)
     .map((x) => x.a);

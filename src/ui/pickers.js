@@ -28,8 +28,11 @@ function accountItem(a, { markCurrent = true, buttons = true } = {}) {
   const d = repo.resolveDefault();
   const emoji = f.isEmojiIcon(a) ? a.icon + ' ' : '';
   const desc = [accounts.modeLabel(a.mode)];
+  if (a.disabled) desc.push(t('disabled'));
   if (d && d.account.id === a.id) desc.push(d.source === 'rule' ? t('default by rule') : t('repository default'));
-  const detail = [identity.identityLine(a) || accounts.configDirOf(a), f.quotaLine(a.id), f.limitLine(a.id)].filter(Boolean).join(' · ');
+  // A disabled account's last usage figures are old news.
+  const usageLines = a.disabled ? [] : [f.quotaLine(a.id), f.limitLine(a.id)];
+  const detail = [identity.identityLine(a) || accounts.configDirOf(a), ...usageLines].filter(Boolean).join(' · ');
   return {
     label: `${markCurrent && a.id === cur.id ? '$(check) ' : ''}${emoji}${a.name}`,
     description: desc.join(' · '),
@@ -71,12 +74,13 @@ function pick(items, placeHolder) {
   });
 }
 
-// Lets the user choose an account. Resolves to the account or undefined.
-/** @param {string} placeHolder @param {{ exclude?: string[] }} [opts] */
-async function pickAccount(placeHolder, { exclude = [] } = {}) {
+// Lets the user choose an account. Resolves to the account or undefined. usable: only accounts that can be
+// used now (not disabled), for what uses the account rather than manages it.
+/** @param {string} placeHolder @param {{ exclude?: string[], usable?: boolean }} [opts] */
+async function pickAccount(placeHolder, { exclude = [], usable = false } = {}) {
   const items = accounts
     .allAccounts()
-    .filter((a) => !exclude.includes(a.id))
+    .filter((a) => !exclude.includes(a.id) && !(usable && a.disabled))
     .map((a) => accountItem(a, { markCurrent: false, buttons: false }));
   const r = await pick(items, placeHolder);
   return r ? r.item.account : undefined;

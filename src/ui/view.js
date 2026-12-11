@@ -20,9 +20,11 @@ const ACTIONS = {
   add: 'claudeAccounts.add',
   refresh: 'claudeAccounts.refresh',
   refreshAccount: 'claudeAccounts.refreshAccount',
+  enable: 'claudeAccounts.enable',
+  disable: 'claudeAccounts.disable',
   reload: 'workbench.action.reloadWindow',
 };
-const NEEDS_ACCOUNT = new Set(['switch', 'login', 'terminal', 'continue', 'newChat', 'manage', 'refreshAccount']);
+const NEEDS_ACCOUNT = new Set(['switch', 'login', 'terminal', 'continue', 'newChat', 'manage', 'refreshAccount', 'enable', 'disable']);
 
 const BASE_CSS = `
 body{padding:4px 10px 10px;color:var(--vscode-foreground);font-family:var(--vscode-font-family);font-size:var(--vscode-font-size);line-height:1.4}
@@ -77,6 +79,8 @@ tr.total td{font-weight:600;border-bottom:0}
 .badge{font-size:.85em;padding:0 6px;border-radius:8px;background:var(--vscode-badge-background);color:var(--vscode-badge-foreground)}
 .card{border:1px solid var(--vscode-widget-border,var(--vscode-panel-border));border-radius:4px;padding:6px 8px;background:var(--vscode-editorWidget-background,var(--vscode-sideBar-background))}
 .card.current{border-color:var(--vscode-focusBorder)}
+.card.off{border-style:dashed;background:transparent}
+.card.off .name{color:var(--vscode-descriptionForeground)}
 .card .name{overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
 .card .age{overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
 .rows{display:grid;grid-template-columns:auto minmax(0,1fr) 2.8em auto;column-gap:6px;row-gap:3px;align-items:center;font-size:.88em;color:var(--vscode-descriptionForeground);margin-top:4px}

@@ -103,6 +103,7 @@ async function applyNow(account, reason) {
  * @returns {Promise<'none' | 'live' | 'reload'>} how the Claude Code panel follows (see followInPanel)
  */
 async function selectAccount(account, reason, { reload = true, silent = false } = {}) {
+  accounts.assertEnabled(account);
   const how = await applySerially(account, reason);
   if (silent) return how;
   const msg = reason ? t('Claude Code account: {0} ({1}).', account.name, reason) : t('Claude Code account: {0}.', account.name);
@@ -170,6 +171,21 @@ function syncFromStore() {
   });
 }
 
+// A window still using an account that was disabled (in another window, say) moves to the Default account.
+// Called when the window gets focus. Only a reload moves conversations already open, so it is offered.
+let leaving = false;
+async function leaveDisabled() {
+  const applied = accounts.findAccount(env.state.envAccountId);
+  if (leaving || !applied || !applied.disabled) return;
+  leaving = true; // focus can come back before the move is done: one move, one message
+  try {
+    rt.log.info(`The account of this window was disabled: ${applied.id}`);
+    await selectAccount(accounts.defaultAccount(), t('{0} disabled', applied.name), { reload: false });
+  } finally {
+    leaving = false;
+  }
+}
+
 module.exports = {
   switched,
   setBeforeApply,
@@ -180,4 +196,5 @@ module.exports = {
   startupAccount,
   autoApply,
   syncFromStore,
+  leaveDisabled,
 };

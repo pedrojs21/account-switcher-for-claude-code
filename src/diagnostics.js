@@ -110,7 +110,7 @@ async function buildReport({ runAuthStatus = true } = {}) {
     const q = quota.quotaOf(a.id);
     add(`### ${a.name}${a.id === cur.id ? ' (selected)' : ''}`);
     add();
-    add(`- Id: \`${a.id}\` · kind: ${a.kind} · mode: ${a.mode}`);
+    add(`- Id: \`${a.id}\` · kind: ${a.kind} · mode: ${a.mode}${a.disabled ? ' · disabled' : ''}`);
     add(`- Folder: \`${dir}\`${fs.existsSync(dir) ? '' : ' ⚠️ missing'}`);
     add(`- Login: ${login}`);
     add(`- claude auth status: ${auth}`);
