@@ -106,8 +106,15 @@ test('a disabled account is never switched to, checked, counted or offered', asy
   );
 
   await assert.rejects(env.load('switching').selectAccount(b), /"b" is disabled/);
+  // With a conversation to carry, nothing is copied to it before it is refused.
+  const { encodeProjectDir } = require('../../lib/usage');
+  write(
+    path.join(env.claude, 'projects', encodeProjectDir(home), '11111111-2222-4333-8444-555555555555.jsonl'),
+    JSON.stringify({ type: 'user', sessionId: '11111111-2222-4333-8444-555555555555', cwd: home }) + '\n'
+  );
   await assert.rejects(env.load('handoff').continueInPanel(b), /"b" is disabled/);
   await assert.rejects(env.load('handoff').continueInTerminal(b), /"b" is disabled/);
+  assert.ok(!fs.existsSync(path.join(dir('b'), 'projects')), 'no conversation copied to it');
   assert.strictEqual(await env.load('api').createApi().switchAccount('b'), false);
   assert.strictEqual(env.load('perChat').eligible(b), false);
   const terminals = env.terminals.length;
